@@ -2,7 +2,7 @@
 
 An always-on personal assistant built from an orchestrator and specialist agents. Each agent has its own instructions, memory and tool permissions, and an eval suite measures how well routing, memory and safety work.
 
-> **Status:** early development. A console echo loop runs; no model is connected yet.
+> **Status:** early development. A console chat runs with an echo or Claude backend; it does not yet remember earlier messages.
 
 ## Goals
 
@@ -65,7 +65,8 @@ Needs [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync
-uv run python -m core   # echo chat in the terminal, Ctrl-D to quit
+uv run python -m core                    # echo chat in the terminal, Ctrl-D to quit
+uv run python -m core --backend claude   # needs a logged-in Claude Code CLI
 uv run pytest
 ```
 
