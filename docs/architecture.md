@@ -80,7 +80,7 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 
 - A `spawn` decision is logged but not acted on.
 - Routing adds a model call to every message sent to the assistant. A `multi` decision runs its agents one after another.
-- Routing accuracy is unmeasured; the labeled set comes next.
+- Routing accuracy is measured on 151 hand-written messages (see the README). It is weakest at deciding to spawn: Haiku proposed it for 1 of 12 messages that called for it, and the 0.7 confidence rule blocks half of Sonnet's 10 proposals.
 - A retried run is deduplicated only when it repeats a tool call with identical arguments.
 - Scheduled replies are not part of the user's session, so a follow-up like "snooze that" lacks context.
 - A note changed during a session shows in the index only when the next session starts.

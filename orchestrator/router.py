@@ -59,9 +59,27 @@ class Decision:
     confidence: float = 0.0
     reason: str = ""
     spawn: dict | None = None
+    proposed_agents: tuple[str, ...] = ()  # the model's own answer, kept to study the rules
+    proposed_spawn: dict | None = None
     input_tokens: int = 0
     output_tokens: int = 0
     seconds: float = 0.0
+
+
+def apply_policy(
+    proposed: str,
+    agents: tuple[str, ...],
+    confidence: float,
+    spawn: dict | None,
+    route_min: float = ROUTE_MIN_CONFIDENCE,
+    spawn_min: float = SPAWN_MIN_CONFIDENCE,
+) -> tuple[str, tuple[str, ...], dict | None]:
+    """The rules on top of the model's answer: unsure routes and spawns go to the assistant."""
+    if proposed in ("route", "multi") and confidence < route_min:
+        return "handle_self", (), None
+    if proposed == "spawn" and confidence < spawn_min:
+        return "handle_self", (), None
+    return proposed, agents, spawn
 
 
 def _check(plan: dict, specialists: set[str], existing: set[str]) -> tuple:
@@ -135,17 +153,15 @@ class Router:
                 seconds=time.time() - started,
             )
         decision, names, confidence, reason, spawn = plan
-        final = decision
-        if decision in ("route", "multi") and confidence < ROUTE_MIN_CONFIDENCE:
-            final, names = "handle_self", ()
-        elif decision == "spawn" and confidence < SPAWN_MIN_CONFIDENCE:
-            final, spawn = "handle_self", None
+        final, final_names, final_spawn = apply_policy(decision, names, confidence, spawn)
         return Decision(
             final,
             decision,
-            names,
+            final_names,
             confidence,
             reason,
+            final_spawn,
+            names,
             spawn,
             tokens_in,
             tokens_out,
