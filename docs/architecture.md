@@ -39,6 +39,8 @@ All input becomes a row in `events`, so there is one path to test, replay and re
 
 An agent's role is `agents/<name>/instructions.md`. Its memory is `memory/<name>/index.md` plus `notes/*.md`, outside git. The index goes into the system prompt when a session starts, and the agent reads and writes notes through tools that only reach its own folder. Notes are treated as data, never as instructions.
 
+A daily dream job tidies each agent's notes. Expired lines are removed by code; the model's merge plan is validated, backed up and applied atomically (`core/dreaming.py`).
+
 ## State
 
 SQLite holds `events`, `outbox` and `timers`. Memory is plain files under each agent's folder.
