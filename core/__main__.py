@@ -6,15 +6,17 @@ import logging
 import os
 import sys
 import threading
+from datetime import datetime
 
 from channels.console import Console
 from channels.telegram import Telegram
-from core import db, timers, worker
+from core import db, dreaming, timers, worker
 from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
 from llm.echo import Echo
 from llm.openai_compat import OpenAICompat
 
+DREAM_HOUR = 3
 BACKENDS = {"echo": Echo, "claude": ClaudeCLI, "openai": OpenAICompat}
 
 
@@ -49,16 +51,26 @@ def outbound_loop(db_path: str, channel, stop: threading.Event) -> None:
         stop.wait(0.5 if delivered else 5)
 
 
-def start(loop, channel, stop: threading.Event) -> threading.Thread:
+def dream_loop(backend, every_days: int, stop: threading.Event) -> None:
+    """Dream for each agent once its day comes, after DREAM_HOUR local time."""
+    while not stop.is_set():
+        now = datetime.now()
+        if now.hour >= DREAM_HOUR:
+            for agent, report in dreaming.run_due(backend, now.date(), every_days).items():
+                logging.info("dreamed %s: %s", agent, report)
+        stop.wait(300)
+
+
+def start(loop, *args) -> threading.Thread:
     def guarded() -> None:
         try:
-            loop("assistant.db", channel, stop)
+            loop(*args)
         except EOFError:
             pass
         except Exception:
             logging.exception("%s stopped", loop.__name__)
         finally:
-            stop.set()  # never keep running with a dead loop
+            args[-1].set()  # never keep running with a dead loop; `stop` is always last
 
     thread = threading.Thread(target=guarded, daemon=True)
     thread.start()
@@ -69,9 +81,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", choices=["console", "telegram"], default="console")
     parser.add_argument("--backend", choices=BACKENDS, default="echo")
+    parser.add_argument("--dream-every", type=int, default=1, help="days; 0 turns dreaming off")
     parser.add_argument("--agent", default="assistant", help="folder name under agents/")
     args = parser.parse_args()
-    logging.basicConfig(format="%(levelname)s %(message)s")
+    logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
 
     # recover() assumes a single worker, so refuse to start a second one
     lock = open("assistant.lock", "w")
@@ -85,8 +98,10 @@ def main() -> None:
     conn = db.connect("assistant.db")
     db.recover(conn)
     stop = threading.Event()
-    start(receive_loop, channel, stop)
-    outbound = start(outbound_loop, channel, stop)
+    start(receive_loop, "assistant.db", channel, stop)
+    outbound = start(outbound_loop, "assistant.db", channel, stop)
+    if args.dream_every > 0 and args.backend != "echo":
+        start(dream_loop, BACKENDS[args.backend](), args.dream_every, stop)
     try:
         while True:
             stopping = stop.is_set()

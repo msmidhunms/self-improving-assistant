@@ -99,6 +99,12 @@ Each agent has an `instructions.md` in `agents/<name>/` (the role, tracked in gi
 
 Notes are capped at 8000 characters and 200 per agent. `--agent NAME` picks the folder; the default is `assistant`.
 
+### Dreaming
+
+Once a day after 03:00 local time, while the assistant is running, each agent's notes are tidied: duplicates are merged, older facts that contradict newer ones are dropped, and obsolete facts are removed. A fact marked `(expires: 2026-12-31)` is deleted by plain code after that date. Nothing runs if the notes haven't changed since the last dream.
+
+The model proposes changes as a JSON plan, which is checked and applied all at once or not at all. The previous notes are kept in `memory/<agent>/.backups/` (the last 7), and the plan is dropped if a note changed while the model was thinking. Use `--dream-every 7` for weekly, or `--dream-every 0` to turn it off. The dream makes one model call per agent per run.
+
 ### Sessions
 
 A chat resumes its model session for 30 minutes after the last reply, then starts fresh. After a restart, the new session is given the last 5 exchanges.
