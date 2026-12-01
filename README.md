@@ -2,7 +2,7 @@
 
 An always-on personal assistant built from an orchestrator and specialist agents. Each agent has its own instructions, memory and tool permissions, and an eval suite measures how well routing, memory and safety work.
 
-> **Status:** planning and skeleton stage. Nothing runs yet.
+> **Status:** early development. A console echo loop runs; no model is connected yet.
 
 ## Goals
 
@@ -61,7 +61,13 @@ Every message, timer and command becomes a row in the inbox. The worker picks it
 
 ## Quickstart
 
-Not available yet. Setup instructions will be added once Phase 0 is complete.
+Needs [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync
+uv run python -m core   # echo chat in the terminal, Ctrl-D to quit
+uv run pytest
+```
 
 ## Acknowledgements
 

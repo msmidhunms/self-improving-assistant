@@ -91,3 +91,15 @@ def recover(conn: sqlite3.Connection) -> None:
             " WHERE status = 'processing'",
             (MAX_ATTEMPTS,),
         )
+
+
+def pending_replies(conn: sqlite3.Connection, channel: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, chat_id, text FROM outbox WHERE channel = ? AND status = 'pending' ORDER BY id",
+        (channel,),
+    ).fetchall()
+
+
+def mark_sent(conn: sqlite3.Connection, reply_id: int) -> None:
+    with conn:
+        conn.execute("UPDATE outbox SET status = 'done' WHERE id = ?", (reply_id,))
