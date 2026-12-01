@@ -1,0 +1,72 @@
+# Dreamkeeper
+
+An always-on personal assistant built from an orchestrator and specialist agents. Each agent has its own instructions, memory and tool permissions, and an eval suite measures how well routing, memory and safety work.
+
+> **Status:** planning and skeleton stage. Nothing runs yet.
+
+## Goals
+
+- **Always on:** messages, timers and scheduled jobs all go through one inbox, so the assistant keeps working across restarts.
+- **Specialist agents:** an orchestrator routes each message to a specialist (research, career, learning) and can propose new ones.
+- **Isolated memory:** each agent has its own notes. Cross-agent access goes through a broker with grants that expire.
+- **Approvals:** risky actions (`git push`, deploys, outbound email, installs) wait for your approval.
+- **Measured:** every phase ships with tests or metrics. The README results come from the eval suite, not from demos.
+
+## Architecture (planned)
+
+```
+ Telegram / console ──> inbox (SQLite) ──> worker ──> LLM backend (agent run)
+                             ^               │              │
+         scheduler (timers) ─┘               │              └─> tools (MCP): send_message,
+                                             v                  timers, approvals
+                                     outbox ──> Telegram / console
+```
+
+Every message, timer and command becomes a row in the inbox. The worker picks it up, runs the agent through the LLM backend, and writes the reply to the outbox for the channel to deliver.
+
+## Layout
+
+| Folder | Purpose |
+|---|---|
+| `core/` | inbox, outbox, worker, scheduler, database |
+| `llm/` | backend interface and adapters (Claude, one open-weights model) |
+| `orchestrator/` | router, spawner, memory broker, agent registry |
+| `agents/` | `_template/` plus the research, career and learning agents |
+| `channels/` | Telegram and console channels |
+| `tools/` | MCP server: timers, `send_message`, approvals |
+| `web/` | private pages and the trace dashboard |
+| `evals/` | datasets, runners and reports |
+| `docs/` | architecture and design decisions |
+| `docker/` | Dockerfile and compose file |
+
+## Roadmap
+
+| Phase | Scope | Done when |
+|---|---|---|
+| 0. Setup | repo, tooling, CI, core interfaces | CI is green on an empty skeleton |
+| 1. Core loop | SQLite inbox/outbox/timers, worker, console and Telegram channels | you can chat on Telegram and it survives restarts |
+| 2. Always on | tool server, scheduler, cron, priority rules, batching | "remind me in 5 minutes" and "every morning at 8" both work |
+| 3. Memory and research agent | per-agent memory, nightly consolidation, daily digest | a daily digest arrives and the memory benchmark produces a table |
+| 4. Orchestrator | routing schema, spawner with approval, memory broker, career and learning agents | routing accuracy is measured on a labeled set |
+| 5. Safety | approval flow, secrets handling, Docker isolation, red-team suite | `docker compose up` runs everything |
+| 6. Polish | trace dashboard, README results, cost report, model comparison | write-up published |
+
+**MVP:** phases 1 to 4 with three agents and the routing and memory evals.
+
+## Design principles
+
+- **Own code.** The reference project has no stated license, so its code is not reused. Only its ideas (inbox/outbox, timers, file memory, approvals) are used.
+- **Backend-agnostic.** The model sits behind one interface, so the project runs without a specific subscription.
+- **Evals from day one.** Each phase adds tests or metrics.
+
+## Quickstart
+
+Not available yet. Setup instructions will be added once Phase 0 is complete.
+
+## Acknowledgements
+
+The always-on agent design (inbox, timers, file memory, approvals, outbox) is inspired by Neural Breakdown's video on building an always-on agent, based on Anthropic's "Building always-on agents", and by its reference project [neural-agent](https://github.com/avbiswas/neural-agent). No code is copied from that project.
+
+## License
+
+TBD (MIT or Apache-2.0 planned).
