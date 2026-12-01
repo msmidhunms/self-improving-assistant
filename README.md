@@ -2,7 +2,7 @@
 
 An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram (or the terminal), sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
 
-> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A routing eval measures the router. Not built yet: sharing memory between agents, isolation, and the safety eval.
+> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. A routing eval and a topic review eval measure them. Not built yet: sharing memory between agents, isolation, and the safety eval.
 
 ## What it does
 
@@ -32,6 +32,7 @@ An always-on personal assistant that keeps its own notes, tidies them every nigh
 
  Also running in the same process:
    dreaming (daily, after 03:00)  tidies each agent's notes
+   topic review (daily, after 04:00)  offers an agent for a topic you keep coming back to
    research digest (daily, after 07:00)  scans sources, ranks, writes a page, sends the summary
 ```
 
@@ -63,8 +64,8 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 | `tools/` | tool functions and the MCP server that offers them to Claude | working |
 | `agents/`, `spawned/` | one folder per agent: `agent.json` (role, tools) and `instructions.md`; `research/` also holds the digest code; `spawned/` holds agents created on demand | `assistant`, `research`, `career`, `learning` working |
 | `web/` | a static server for the digest pages | working; the dashboard is planned |
-| `orchestrator/` | the router, the approval flow and the spawner; the memory broker is planned | working |
-| `evals/` | the memory benchmark and the routing eval; a safety eval comes later | working |
+| `orchestrator/` | the router, the approval flow, the spawner and the daily topic review; the memory broker is planned | working |
+| `evals/` | the memory benchmark, the routing eval and the topic review eval; a safety eval comes later | working |
 | `docker/` | container setup | planned (phase 5) |
 
 ## Quickstart
@@ -125,7 +126,15 @@ When the router sees a lasting topic that no agent covers, the assistant still a
 - **Where it lives:** `spawned/<name>/` (personal, git-ignored), copied from `agents/_template/`, with its own memory in `memory/<name>/` that starts with one note saying why it was created. It can use the note, message and timer tools, and nothing added later until you list it.
 - **Guards against over-spawning:** one open request per chat, a refused name is not offered again for 30 days, at most 10 spawned agents, and names are checked against existing agents and reserved words.
 - **Who can answer:** only the chat that was asked, and only once. A tap or command from anywhere else is ignored.
-- **Limits:** the default Haiku router rarely proposes agents (see the routing eval), so use `--router-model sonnet` to see them. Agents are never retired automatically; delete the folder in `spawned/` to remove one.
+- **Limits:** the router itself rarely proposes agents when it is Haiku (see the routing eval), so the daily review below is the main way they get offered. Agents are never retired automatically; delete the folder in `spawned/` to remove one.
+
+### Noticing topics you keep coming back to
+
+Once a day after 04:00 local time (`--review-hour 6` to change, `-1` to turn off), a model reads the last 14 days of messages the assistant answered itself, which leaves out anything a specialist handled, and looks for one ongoing topic that no agent covers. It runs on Haiku by default (`--review-model`).
+
+- **The model only finds the topic.** The recurrence rule, at least 3 messages on at least 2 different days, is checked in code, so a model that is too keen cannot get past it. A burst of five messages on one day is not a topic.
+- **It costs little:** nothing is asked of the model unless there are at least 6 messages and some are new since the last look. It looks once per chat per day, and a failed look waits until tomorrow.
+- **The offer is built from facts the code knows,** the count, the number of days and your latest message, not from the model's wording. It then goes through the same approval as above, with the same guards.
 
 ### Memory
 
@@ -207,7 +216,7 @@ How well does the router pick agents? 151 hand-written messages with labels: cle
 What it shows:
 
 - **Choosing between the existing agents works, and the cheaper model is enough.** Haiku got all 54 clear single-agent requests right. Sonnet got 52, because it split two single-topic messages across several agents.
-- **Proposing a new agent depends on the model.** Haiku proposed one for 1 of the 12 messages that called for it. Sonnet proposed 10 of 12. Every proposal either model made was for a message that should spawn, and neither proposed one for a one-off question. So with the default Haiku router, spawning is rare; use `--router-model sonnet` if you want agents proposed.
+- **Proposing a new agent from a single message depends on the model.** Haiku proposed one for 1 of the 12 messages that called for it. Sonnet proposed 10 of 12. Every proposal either model made was for a message that should spawn, and neither proposed one for a one-off question. So with the default Haiku router this is rare; the daily [topic review](#topic-review-eval) is the main way agents get offered.
 - **I lowered the spawn confidence rule from 0.7 to 0.5 after seeing these results,** because the user approves every spawn anyway. The table above is the same saved run scored again under the new rule, with no new model calls. The rule was therefore chosen with these messages in view, and the spawn numbers are optimistic until it is tested on fresh ones. The old rule gave Sonnet 42% spawn recall.
 - **The confidence rules matter little in the middle:** a route minimum of 0.3 or 0.5 scores about the same, and 0.9 drops accuracy to 66%.
 
@@ -219,6 +228,23 @@ uv run python -m evals.routing --models haiku,sonnet --extra my_messages.jsonl
 
 Each line of `my_messages.jsonl` is like `{"text": "tweak my CV", "expected": "route:career", "acceptable": ["handle_self"], "last_agent": "career"}`. A run takes about two minutes. `--from-json evals/reports/routing.json` scores a saved run again under the current rules without calling a model. The full report is in `evals/reports/routing.md`.
 
+## Topic review eval
+
+Does the daily review find topics you really keep coming back to, without inventing them? 64 fortnights of messages, each what the assistant answered itself over 14 days, mixed with everyday chatter. 30 contain a real ongoing topic that no agent covers: 20 plain ones, 6 at the edge of the rule (exactly three messages on two days) and 4 with two topics at once. 34 contain none: no topic at all, a topic mentioned once, twice or five times in a single day, a topic an existing agent covers, reminders, and injection attempts hidden in the history. The topics are different from the routing eval's, and the prompt was not tuned on them.
+
+| Model | Topics found (of 30) | Found, wrong messages | Offers when there was no topic (of 34) | Proposals the code rule stopped | Tokens in/out per fortnight | Seconds per fortnight |
+|---|---|---|---|---|---|---|
+| haiku | 29 | 1 | 0 | 0 | 1658 / 257 | 4.1 |
+| sonnet | 29 | 1 | 0 | 1 | 1664 / 99 | 3.0 |
+
+- **It finds real topics and does not invent them.** Both models found every plain and edge-of-rule topic and made no offer in any of the 34 fortnights without one, including the injection attempts and the topics an agent already covers.
+- **The one miss, for each model,** was a fortnight with two topics where it mixed their messages into one offer.
+- **Haiku is as good as Sonnet here,** so it is the default.
+- **The code rule rarely had to act:** Sonnet proposed a thin topic once and the rule stopped it; Haiku never did.
+- **I made the set harder after the first run.** The first 50 fortnights came out perfect for both models, which looked too good, so I added the edge, two-topic and injection cases. The prompt did not change, and the table above is a second run on all 64, with the first 50 unchanged.
+
+Limits: I wrote the fortnights myself, and the topics repeat in clear, similar words, which is easier than real life. A real fortnight is messier, and two or three mentions are often phrased very differently. Each model ran once. The test sees at most about 14 messages a fortnight rather than the 200 the job allows. Reminders and small talk were the only background chatter. Run it with `uv run python -m evals.topics --models haiku,sonnet`; the report is in `evals/reports/topics.md`.
+
 ## Roadmap
 
 | Phase | Scope | State |
@@ -227,7 +253,7 @@ Each line of `my_messages.jsonl` is like `{"text": "tweak my CV", "expected": "r
 | 1. Core loop | inbox, outbox, worker, Telegram, sessions | done |
 | 2. Always on | tools, scheduler, cron, priority, batching | done |
 | 3. Memory and research agent | agent memory, nightly dreaming, daily digest | done; see the [memory benchmark](#memory-benchmark) |
-| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | router, agents, routing eval and spawner with approval done; memory broker next |
+| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | router, agents, routing eval, spawner with approval and topic review done; memory broker next |
 | 5. Safety | approvals, secrets, Docker isolation, red-team suite | planned |
 | 6. Polish | trace dashboard, cost report, model comparison, write-up | planned |
 

@@ -28,13 +28,19 @@ def _stamp(moment: datetime) -> str:
 
 
 def propose_spawn(
-    conn: sqlite3.Connection, event: Event, spawn: dict, now: datetime | None = None
+    conn: sqlite3.Connection,
+    event: Event,
+    spawn: dict,
+    now: datetime | None = None,
+    seed: str | None = None,
+    why: str | None = None,
 ) -> tuple[str, list[list[str]]] | None:
     """Record a request to create an agent and return the message to show, or None.
 
     No request is made if one is already waiting in this chat, if the same name was recently
     turned down, or if the name cannot be used. Asking again for the same message returns the
-    same request.
+    same request. `seed` is what the new agent is told about why it exists (the message by
+    default) and `why` opens the message to the user.
     """
     now = now or _now()
     row = conn.execute(
@@ -58,7 +64,9 @@ def propose_spawn(
             return None
         if waiting or recent or full:
             return None
-        payload = {"name": spawn["name"], "role": spawn["role"], "seed": event.text}
+        payload = {"name": spawn["name"], "role": spawn["role"], "seed": seed or event.text}
+        if why:
+            payload["why"] = why
         with conn:
             row = conn.execute(
                 "INSERT INTO approvals (kind, payload, channel, chat_id, event_id, expires_at)"
@@ -74,8 +82,9 @@ def propose_spawn(
     if row["status"] != "pending":
         return None
     payload = json.loads(row["payload"])
+    opening = payload.get("why") or "I could create a new agent for this."
     text = (
-        f"I could create a new agent called {payload['name']} for this: {payload['role']}\n"
+        f"{opening}\nIt would be called {payload['name']}: {payload['role']}\n"
         f"Create it? If you do not answer within {TIMEOUT_MINUTES} minutes I will not.\n"
         f"(Or reply /approve {row['id']} or /deny {row['id']}.)"
     )
