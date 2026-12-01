@@ -24,6 +24,7 @@ class Event:
     chat_id: str
     status: Status = Status.PENDING
     id: int | None = None  # set by the database
+    external_id: str | None = None  # the channel's message id
 
     @property
     def priority(self) -> int:

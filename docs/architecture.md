@@ -43,7 +43,8 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 
 ## Rules
 
-- **No lost work:** events left in `processing` by a crash are retried on restart.
+- **No lost work:** events left in `processing` by a crash are retried on restart, up to 3 attempts, then marked `failed`.
+- **No duplicate input:** a message redelivered by a channel is queued once.
 - **No duplicate replies:** an event's replies and its `done` status are written in one transaction.
 - **Priority:** user messages run before scheduled events, and scheduled runs use separate sessions.
 - **Isolation:** an agent reads another agent's memory only through the memory broker, which logs each grant.

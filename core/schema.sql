@@ -1,0 +1,39 @@
+CREATE TABLE IF NOT EXISTS events (
+    id          INTEGER PRIMARY KEY,
+    source      TEXT NOT NULL CHECK (source IN ('user', 'scheduler')),
+    text        TEXT NOT NULL,
+    channel     TEXT NOT NULL,
+    chat_id     TEXT NOT NULL,
+    external_id TEXT,  -- the channel's message id, used to drop redeliveries
+    priority    INTEGER NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'processing', 'done', 'failed')),
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (channel, chat_id, external_id)
+);
+
+CREATE INDEX IF NOT EXISTS events_queue ON events (status, priority, id);
+
+CREATE TABLE IF NOT EXISTS outbox (
+    id         INTEGER PRIMARY KEY,
+    event_id   INTEGER REFERENCES events (id),
+    channel    TEXT NOT NULL,
+    chat_id    TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'processing', 'done', 'failed')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS timers (
+    id         INTEGER PRIMARY KEY,
+    due_at     TEXT NOT NULL,  -- UTC
+    cron       TEXT,           -- NULL for a one-off timer
+    text       TEXT NOT NULL,
+    channel    TEXT NOT NULL,
+    chat_id    TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'processing', 'done', 'failed')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
