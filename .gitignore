@@ -4,6 +4,7 @@ __pycache__/
 .ruff_cache/
 .env
 /memory/
+/spawned/
 /web/pages/
 *.db
 *.db-*

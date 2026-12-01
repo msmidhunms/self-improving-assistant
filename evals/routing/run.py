@@ -22,10 +22,11 @@ log = logging.getLogger(__name__)
 # (route minimum, spawn minimum) pairs to replay offline from the model's own answers
 THRESHOLDS = [
     (0.0, 0.0),
-    (0.3, 0.5),
+    (0.3, 0.3),
+    (0.5, 0.7),  # the spawn rule before it was lowered
     (ROUTE_MIN_CONFIDENCE, SPAWN_MIN_CONFIDENCE),
-    (0.7, 0.85),
-    (0.9, 0.95),
+    (0.7, 0.7),
+    (0.9, 0.9),
 ]
 
 
@@ -204,16 +205,39 @@ def render(cases: list[Case], results: dict[str, list[Row]]) -> str:
     return "\n".join(parts)
 
 
+def rescore(path: Path) -> tuple[list[Case], dict[str, list[Row]]]:
+    """Load a saved run and decide every message again under the current confidence rules."""
+    data = json.loads(path.read_text())
+    cases = [Case(**{**c, "acceptable": tuple(c["acceptable"])}) for c in data["cases"]]
+    results = {}
+    for model, rows in data["results"].items():
+        results[model] = []
+        for raw in rows:
+            row = Row(**raw)
+            row.got = row.replay(ROUTE_MIN_CONFIDENCE, SPAWN_MIN_CONFIDENCE)
+            results[model].append(row)
+    return cases, results
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", default="haiku", help="comma-separated Claude CLI aliases")
     parser.add_argument("--extra", type=Path, help="JSONL of your own labeled messages")
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--from-json", type=Path, help="re-score a saved run, with no model calls")
     parser.add_argument("--out", type=Path, default=Path(__file__).parents[1] / "reports")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     from llm.claude_cli import ClaudeCLI
 
+    if args.from_json:
+        cases, results = rescore(args.from_json)
+        report = "Scored again from a saved run under the current confidence rules.\n\n"
+        report += render(cases, results)
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "routing.md").write_text(report)
+        print(report)
+        return
     cases = builtin_cases() + (load_extra(args.extra) if args.extra else [])
     results = {}
     for model in args.models.split(","):

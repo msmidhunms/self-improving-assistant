@@ -45,10 +45,13 @@ class Sessions:
         memory_dir = str(memory.directory) if memory else None
         info = registry.load().get(event.agent)
         allowed = info.tools if info else None
+        system = None
+        if memory:
+            folder = info.folder.parent if info else registry.AGENTS_DIR
+            system = system_prompt(event.agent, memory, folder)
         tools = ToolContext(
             db_path, event.channel, event.chat_id, event.id, memory_dir, event.agent, allowed
         )
-        system = system_prompt(event.agent, memory) if memory else None
         # scheduled runs never share the user's conversation
         if event.source is not Source.USER:
             return backend.run(SCHEDULED_PROMPT + event.text, tools=tools, system=system)

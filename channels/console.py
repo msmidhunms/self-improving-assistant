@@ -10,6 +10,6 @@ class Console:
         text = input("> ").strip()
         return [Event(Source.USER, text, self.name, "local")] if text else []
 
-    def send(self, chat_id: str, text: str) -> None:
+    def send(self, chat_id: str, text: str, buttons: list[list[str]] | None = None) -> None:
         # replies arrive while input() waits, so redraw the prompt after them
         print(f"\r{text}\n> ", end="", flush=True)

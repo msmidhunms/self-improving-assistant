@@ -15,6 +15,8 @@ class Channel(Protocol):
         """Return the messages that arrived since the last call."""
         ...
 
-    def send(self, chat_id: str, text: str) -> None:
-        """Raise OSError for a temporary failure and Undeliverable for a permanent one."""
+    def send(self, chat_id: str, text: str, buttons: list[list[str]] | None = None) -> None:
+        """Send a reply, with [label, data] buttons if the channel can show them.
+
+        Raise OSError for a temporary failure and Undeliverable for a permanent one."""
         ...

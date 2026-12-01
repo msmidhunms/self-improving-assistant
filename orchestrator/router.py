@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from core import registry
-from core.memory import ROOT
 from llm.ask import ask_json
 from llm.base import LLMBackend
 
@@ -21,7 +20,7 @@ log = logging.getLogger(__name__)
 
 DECISIONS = ("handle_self", "route", "multi", "spawn")
 ROUTE_MIN_CONFIDENCE = 0.5
-SPAWN_MIN_CONFIDENCE = 0.7
+SPAWN_MIN_CONFIDENCE = 0.5  # lowered from 0.7: the user approves every spawn
 MAX_MULTI = 3
 REASON_CHARS = 200
 SLUG = re.compile(r"[a-z][a-z0-9-]{1,30}")
@@ -116,9 +115,9 @@ def _check(plan: dict, specialists: set[str], existing: set[str]) -> tuple:
 
 
 class Router:
-    def __init__(self, backend: LLMBackend, agents_dir: Path = ROOT / "agents"):
+    def __init__(self, backend: LLMBackend, agents_dir: Path | None = None):
         self.backend = backend
-        self.agents_dir = agents_dir
+        self.agents_dir = agents_dir  # None means built-in and spawned agents
 
     def decide(self, text: str, last_agent: str | None = None) -> Decision:
         started = time.time()
