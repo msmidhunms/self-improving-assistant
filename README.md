@@ -69,4 +69,4 @@ The always-on agent design (inbox, timers, file memory, approvals, outbox) is in
 
 ## License
 
-TBD (MIT or Apache-2.0 planned).
+[MIT](LICENSE)
