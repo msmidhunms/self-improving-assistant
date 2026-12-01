@@ -72,3 +72,8 @@ CREATE TABLE IF NOT EXISTS approvals (
     decided_at TEXT,
     UNIQUE (kind, event_id)
 );
+
+CREATE TABLE IF NOT EXISTS job_state (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL  -- JSON
+);

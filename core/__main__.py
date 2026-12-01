@@ -17,7 +17,7 @@ from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
 from llm.echo import Echo
 from llm.openai_compat import OpenAICompat
-from orchestrator import approvals
+from orchestrator import approvals, topic_review
 from orchestrator.router import Router
 
 DREAM_HOUR = 3
@@ -82,6 +82,20 @@ def digest_loop(backend, channel, hour: int, stop: threading.Event) -> None:
         stop.wait(300)
 
 
+def review_loop(backend, hour: int, stop: threading.Event) -> None:
+    """Once a day after `hour`, look for a topic the user keeps coming back to."""
+    conn = db.connect("assistant.db")
+    while not stop.is_set():
+        if datetime.now().hour >= hour:
+            try:
+                offers = topic_review.run_due(conn, backend)
+                if offers:
+                    logging.info("topic review: %d agent offer(s) queued", offers)
+            except Exception:
+                logging.exception("topic review failed; will retry")
+        stop.wait(300)
+
+
 def start(loop, *args) -> threading.Thread:
     def guarded() -> None:
         try:
@@ -107,6 +121,8 @@ def main() -> None:
     parser.add_argument(
         "--no-routing", action="store_true", help="every message goes to the assistant"
     )
+    parser.add_argument("--review-hour", type=int, default=4, help="local hour; -1 turns it off")
+    parser.add_argument("--review-model", default="haiku", help="Claude model for the daily review")
     parser.add_argument("--digest-hour", type=int, default=7, help="local hour; -1 turns it off")
     args = parser.parse_args()
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
@@ -132,6 +148,9 @@ def main() -> None:
     outbound = start(outbound_loop, "assistant.db", channel, stop)
     if args.dream_every > 0 and args.backend != "echo":
         start(dream_loop, BACKENDS[args.backend](), args.dream_every, stop)
+    if args.review_hour >= 0 and args.backend != "echo" and router:
+        reviewer = ClaudeCLI(args.review_model) if args.backend == "claude" else backend
+        start(review_loop, reviewer, args.review_hour, stop)
     if args.digest_hour >= 0 and args.backend != "echo":
         start(digest_loop, BACKENDS[args.backend](), channel, args.digest_hour, stop)
     try:

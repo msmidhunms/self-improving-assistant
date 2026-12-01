@@ -201,6 +201,21 @@ def last_agent(conn: sqlite3.Connection, channel: str, chat_id: str) -> str | No
     return json.loads(row["agents"])[0] if row else None
 
 
+def get_state(conn: sqlite3.Connection, key: str) -> dict:
+    """What a background job saved last time, or an empty dict."""
+    row = conn.execute("SELECT value FROM job_state WHERE key = ?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else {}
+
+
+def set_state(conn: sqlite3.Connection, key: str, value: dict) -> None:
+    with conn:
+        conn.execute(
+            "INSERT INTO job_state (key, value) VALUES (?, ?)"
+            " ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            (key, json.dumps(value)),
+        )
+
+
 def mark_failed(conn: sqlite3.Connection, reply_id: int) -> None:
     with conn:
         conn.execute("UPDATE outbox SET status = 'failed' WHERE id = ?", (reply_id,))

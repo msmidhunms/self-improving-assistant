@@ -18,7 +18,7 @@ Phases 0 to 3 and most of phase 4 are built: the router, approvals and the spawn
                                                          v
                                                       outbox ──> delivery ──> Telegram / console
 
- Daily jobs in the same process: dreaming (notes), research digest
+ Daily jobs in the same process: dreaming (notes), topic review, research digest
 ```
 
 All input becomes a row in `events`, so there is one path to test, replay and recover.
@@ -36,6 +36,7 @@ One process runs a receiver thread, the worker on the main thread, a delivery th
 | LLM layer | `llm/` | one backend interface with an adapter per model |
 | Router | `orchestrator/` | pick the agent or agents for a message; validated, with fallbacks |
 | Registry | `core/registry.py` | the agents that exist, from `agents/*/agent.json`, and their usage |
+| Topic review | `orchestrator/topic_review.py` | daily: find a recurring topic no agent covers, enforce the recurrence rule in code, offer an agent |
 | Approvals | `orchestrator/approvals.py` | ask before something outward-facing happens; a timeout means no |
 | Spawner | `orchestrator/spawner.py` | create an approved agent from the template, with a seed note |
 | Memory broker | `orchestrator/` | planned |
@@ -81,7 +82,7 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 ## Known gaps
 
 - Spawned agents are never retired automatically.
-- The default Haiku router rarely proposes a new agent; Sonnet does. A cheaper way to notice recurring topics is not built.
+- The router rarely proposes a new agent when it is Haiku. The daily topic review covers that, but it is tested only on messages I wrote.
 - Routing adds a model call to every message sent to the assistant. A `multi` decision runs its agents one after another.
 - Routing accuracy is measured on 151 hand-written messages (see the README). It is weakest at deciding to spawn: Haiku proposed it for 1 of 12 messages that called for it, Sonnet for 10. The spawn confidence rule was lowered to 0.5 after seeing these results, so that figure is optimistic.
 - A retried run is deduplicated only when it repeats a tool call with identical arguments.
