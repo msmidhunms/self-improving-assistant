@@ -1,63 +1,69 @@
-# Dreamkeeper
+# self-improving-assistant
 
-An always-on personal assistant built from an orchestrator and specialist agents. Each agent has its own instructions, memory and tool permissions, and an eval suite measures how well routing, memory and safety work.
+An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram (or the terminal), sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
 
-> **Status:** early development. The core loop, reminders and schedules work with the Claude backend, and are implemented but untested with a real open-weights model. Long-term memory and specialist agents are not built yet.
+> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. Not built yet: the orchestrator that routes between agents, approvals and isolation, and the routing and safety evals.
 
-## Goals
+## What it does
 
-- **Always on:** messages, timers and scheduled jobs all go through one inbox, so the assistant keeps working across restarts.
-- **Specialist agents:** an orchestrator routes each message to a specialist (research, career, learning) and can propose new ones.
-- **Isolated memory:** each agent has its own notes. Cross-agent access goes through a broker with grants that expire.
-- **Approvals:** risky actions (`git push`, deploys, outbound email, installs) wait for your approval.
-- **Measured:** every phase ships with tests or metrics. The README results come from the eval suite, not from demos.
+- **Always on:** every message, timer and job goes through one SQLite inbox, so work survives restarts and crashes.
+- **Reminders and schedules:** "remind me in 5 minutes", "every morning at 8 send me a quote".
+- **Remembers you:** each agent keeps notes between conversations and recalls them in new sessions.
+- **Improves its memory:** a nightly job merges duplicates, drops facts that newer ones contradict, and removes expired facts.
+- **Follows research:** a daily digest of new arXiv papers and AI blog posts, ranked for your interests, plus a chat with the research agent about it.
+- **Any model:** Claude through the Claude Code CLI, or any OpenAI-compatible server such as Ollama.
 
-## Architecture (planned)
+## Architecture
 
 ```
- Telegram / console ──> inbox (SQLite) ──> worker ──> LLM backend (agent run)
-                             ^               │              │
-         scheduler (timers) ─┘               │              └─> tools (MCP): send_message,
-                                             v                  timers, approvals
-                                     outbox ──> Telegram / console
+ Telegram / console ──> receiver ──> inbox ───────────────┐
+                        (sends "/research ..."            │ pending messages of
+                         to the research agent)           │ one chat are merged
+                                                          v
+ timers ──> scheduler (fires due timers) ───────────> worker ──> session ──> LLM backend
+                                                         │          │            │
+                                                         │          │            └─> tools: timers,
+                                                         │          │                send_message, notes
+                                                         │          └─ agent instructions + memory index
+                                                         v
+                                                      outbox ──> delivery ──> Telegram / console
+
+ Also running in the same process:
+   dreaming (daily, after 03:00)  tidies each agent's notes
+   research digest (daily, after 07:00)  scans sources, ranks, writes a page, sends the summary
 ```
 
-Every message, timer and command becomes a row in the inbox. The worker picks it up, runs the agent through the LLM backend, and writes the reply to the outbox for the channel to deliver.
+One process runs a few threads:
+
+| Thread | Does |
+|---|---|
+| receiver | waits for messages, queues them in the inbox |
+| worker (main) | takes the next run from the inbox, calls the model, writes replies to the outbox |
+| delivery | fires due timers and sends outbox replies, including while the worker is busy |
+| dreaming, digest | each wakes every few minutes and does its daily job once |
+
+Rules the design keeps:
+
+- **No lost or repeated work:** an event is claimed atomically, its replies and `done` status are written in one transaction, and events left half-done by a crash are retried (3 attempts, then marked failed).
+- **User first:** user messages run before scheduled ones, and scheduled runs use separate model sessions.
+- **Agents are separate:** each agent has its own instructions, memory folder and sessions. A tool call can only reach the memory and chat of its own run.
+- **Notes are data:** text from notes and from the web is never treated as instructions.
+
+More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 
 ## Layout
 
-| Folder | Purpose |
-|---|---|
-| `core/` | inbox, outbox, worker, scheduler, database |
-| `llm/` | backend interface and adapters (Claude, one open-weights model) |
-| `orchestrator/` | router, spawner, memory broker, agent registry |
-| `agents/` | one folder per agent with its `instructions.md`; `_template/` for new ones |
-| `channels/` | Telegram and console channels |
-| `tools/` | MCP server: timers, `send_message`, approvals |
-| `web/` | private pages and the trace dashboard |
-| `evals/` | datasets, runners and reports |
-| `docs/` | architecture and design decisions |
-| `docker/` | Dockerfile and compose file |
-
-## Roadmap
-
-| Phase | Scope | Done when |
+| Folder | Purpose | State |
 |---|---|---|
-| 0. Setup | repo, tooling, CI, core interfaces | CI is green on an empty skeleton |
-| 1. Core loop | SQLite inbox/outbox/timers, worker, console and Telegram channels | you can chat on Telegram and it survives restarts |
-| 2. Always on | tool server, scheduler, cron, priority rules, batching | "remind me in 5 minutes" and "every morning at 8" both work |
-| 3. Memory and research agent | per-agent memory, nightly consolidation, daily digest | a daily digest arrives and the memory benchmark produces a table |
-| 4. Orchestrator | routing schema, spawner with approval, memory broker, career and learning agents | routing accuracy is measured on a labeled set |
-| 5. Safety | approval flow, secrets handling, Docker isolation, red-team suite | `docker compose up` runs everything |
-| 6. Polish | trace dashboard, README results, cost report, model comparison | write-up published |
-
-**MVP:** phases 1 to 4 with three agents and the routing and memory evals.
-
-## Design principles
-
-- **Own code.** The reference project has no stated license, so its code is not reused. Only its ideas (inbox/outbox, timers, file memory, approvals) are used.
-- **Backend-agnostic.** The model sits behind one interface, so the project runs without a specific subscription.
-- **Evals from day one.** Each phase adds tests or metrics.
+| `core/` | database, worker, sessions, timers, memory, dreaming, message routing | working |
+| `llm/` | backend interface; Claude CLI, OpenAI-compatible and echo backends | working |
+| `channels/` | Telegram and console | working |
+| `tools/` | tool functions and the MCP server that offers them to Claude | working |
+| `agents/` | one folder per agent: `instructions.md`; `research/` also holds the digest code | `assistant`, `research` working; `career`, `learning` empty |
+| `web/` | a static server for the digest pages | working; the dashboard is planned |
+| `orchestrator/` | router, spawner, memory broker, registry | planned (phase 4) |
+| `evals/` | the memory benchmark; routing and safety evals come later | memory benchmark working |
+| `docker/` | container setup | planned (phase 5) |
 
 ## Quickstart
 
@@ -71,7 +77,7 @@ uv run python -m core --backend openai   # any OpenAI-compatible server, Ollama 
 uv run pytest
 ```
 
-The `openai` backend reads `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`.
+The `openai` backend reads `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`. Each model message uses your own subscription or server.
 
 ### Telegram
 
@@ -84,30 +90,90 @@ Only listed chats are answered. Only text messages are handled.
 
 ### Reminders and schedules
 
-With `--backend claude`, ask in plain words: "remind me in 5 minutes", "every morning at 8 send me a quote", "what reminders do I have?", "cancel the morning one".
+Ask in plain words: "remind me in 5 minutes", "every morning at 8 send me a quote", "what reminders do I have?", "cancel the morning one".
 
 - Timers fire only while the assistant is running on the channel that created them. A time missed while it was off fires once at the next start.
 - Schedules use the computer's local time zone.
 - Each chat can have 20 active timers. Every firing is a model call.
-- The `openai` backend needs a model that supports tool calling (for Ollama, one with the "tools" tag). It has been tested only against a fake server. The `echo` backend cannot set timers.
+- The `openai` backend needs a model that supports tool calling (for Ollama, one with the "tools" tag) and has been tested only against a fake server. The `echo` backend cannot set timers.
 
 Messages that arrive while the assistant is busy are answered together.
 
 ### Memory
 
-Each agent has an `instructions.md` in `agents/<name>/` (the role, tracked in git) and its own notes in `memory/<name>/` (personal, git-ignored): an `index.md` that is loaded at the start of every session, and `notes/*.md` that the agent reads on demand. The agent saves what is worth keeping with its note tools, so "remember that I live in Kochi" works across sessions and restarts. Back up `memory/` yourself.
+Each agent has an `instructions.md` in `agents/<name>/` (its role, tracked in git) and its own notes in `memory/<name>/` (personal, git-ignored): an `index.md` loaded at the start of every session, and `notes/*.md` that the agent reads on demand. The agent saves what is worth keeping, so "remember that I live in Kochi" works across sessions and restarts. Back up `memory/` yourself.
 
-Notes are capped at 8000 characters and 200 per agent. `--agent NAME` picks the folder; the default is `assistant`.
+Notes are capped at 8000 characters and 200 per agent. A chat resumes its model session for 30 minutes after the last reply, then starts fresh with the last 5 exchanges carried over.
 
 ### Dreaming
 
-Once a day after 03:00 local time, while the assistant is running, each agent's notes are tidied: duplicates are merged, older facts that contradict newer ones are dropped, and obsolete facts are removed. A fact marked `(expires: 2026-12-31)` is deleted by plain code after that date. Nothing runs if the notes haven't changed since the last dream.
+Once a day after 03:00 local time, each agent's notes are tidied: duplicates are merged, older facts that contradict newer ones are dropped, and obsolete facts are removed. A fact marked `(expires: 2026-12-31)` is deleted by plain code after that date. Nothing is sent to the model if the notes haven't changed since the last dream.
 
-The model proposes changes as a JSON plan, which is checked and applied all at once or not at all. The previous notes are kept in `memory/<agent>/.backups/` (the last 7), and the plan is dropped if a note changed while the model was thinking. Use `--dream-every 7` for weekly, or `--dream-every 0` to turn it off. The dream makes one model call per agent per run.
+The model proposes changes as a JSON plan, which is checked and applied all at once or not at all. The previous notes are kept in `memory/<agent>/.backups/` (the last 7), and the plan is dropped if a note changed while the model was thinking. Use `--dream-every 7` for weekly or `--dream-every 0` to turn it off.
 
-### Sessions
+### Research agent
 
-A chat resumes its model session for 30 minutes after the last reply, then starts fresh. After a restart, the new session is given the last 5 exchanges.
+Once a day after 07:00 local time (`--digest-hour 9` to change, `-1` to turn off) the research agent scans arXiv (cs.CL, cs.AI) and six AI blogs, drops what it has already shown you, and asks the model to pick the 8 best for your interests. The result goes to your chat as a short list and is saved as a page.
+
+- **Choose sources:** edit `agents/research/sources.json`.
+- **Tune it:** chat with `/research I want more on evaluation and less on hardware`. The agent saves that as a note, and the next digest uses it.
+- **Ask about it:** `/research tell me more about number 3`. The agent only sees titles and abstracts and says so; it cannot open links.
+- **View the page:** `uv run python -m web` serves `web/pages/` at `http://127.0.0.1:8765`. To open it from your phone, serve it over a private network such as Tailscale and set `DIGEST_BASE_URL` so the message includes the link.
+
+If the model's ranking fails, the digest still goes out with the newest items and says so. If the network is down, it retries every 5 minutes.
+
+## Memory benchmark
+
+Does nightly dreaming help? A scripted "agent" saves what a simulated user says over 60 days: 30 facts (some mentioned once, some repeatedly, 12 that change later), plus small talk and short-lived items. It is deliberately messy, as real agents are: the same topic under different note names, new facts added below outdated ones, and nothing ever deleted. The same history is replayed under each condition, then a model answers 30 questions from the notes as a real session would see them (the index cut at 6000 characters, then the notes it lists). Answers are graded by string match, with no model judge.
+
+Model: `haiku` for writing the plan and answering. 60 simulated days, 30 questions per run (12 stable, 6 repeated, 12 updated), 3 seeds, so 90 answers per condition.
+
+| Condition | Recall | Stable | Repeated | Updated: newest | Updated: old value | Notes | Chars | Hidden by index cap | Dreams applied | Dream tokens in/out per run |
+|---|---|---|---|---|---|---|---|---|---|---|
+| none | 93% | 100% | 100% | 83% | 0% | 84 | 8,373 | 4.3 | - | - |
+| daily | 99% | 100% | 100% | 97% | 0% | 31 | 2,533 | 0.0 | 180/180 | 204k / 120k |
+| weekly | 100% | 100% | 100% | 100% | 0% | 48 | 3,049 | 0.0 | 24/24 | 36k / 41k |
+| empty | 0% | 0% | 0% | 0% | 0% | 0 | 0 | 0.0 | - | - |
+
+- **Recall:** answers containing the current value and no outdated one. **Updated: old value** is how often a changed fact was answered with its outdated value.
+- **none:** no dreaming. **daily** and **weekly:** a dream every day or every 7th day. **empty:** a control with no notes, which shows the questions cannot be guessed.
+- **Hidden by index cap:** notes the 6000-character index cut-off hides from the prompt.
+
+What it shows:
+
+- **Dreaming helped, mainly by keeping memory small enough to see.** Without it, 84 notes overflow the index cap, and the same two facts (wake-up time and work language) were hidden from the prompt on every seed. With dreaming, the memory shrank to 31 to 48 notes and nothing was hidden.
+- **It did not help with contradictions here.** No condition gave an outdated answer, because the reader could tell newer notes from older ones when it could see them. This benchmark does not show that dreaming improves contradiction handling.
+- **Weekly matched daily at about a sixth of the cost** (36k input tokens per 60 days against 204k). Daily's single miss, 1 answer out of 90, is not a meaningful difference from weekly.
+
+Limits to keep in mind: one model (Haiku) plays both the dreamer and the reader. The history comes from a script, not real conversations. The three seeds change the schedule of events, not the 30 questions. The reader is handed the visible notes rather than choosing which to open, so retrieval skill is not measured. The index-cap effect depends on the writer making many notes. Results will differ with another model or a real history.
+
+Run it yourself (about 30 minutes and 0.5 to 1 million tokens for three seeds on your Claude login):
+
+```sh
+uv run python -m evals.memory --seeds 7,8,9
+```
+
+The full table with per-seed numbers and every answer is in `evals/reports/`.
+
+## Roadmap
+
+| Phase | Scope | State |
+|---|---|---|
+| 0. Setup | repo, tooling, CI, interfaces | done |
+| 1. Core loop | inbox, outbox, worker, Telegram, sessions | done |
+| 2. Always on | tools, scheduler, cron, priority, batching | done |
+| 3. Memory and research agent | agent memory, nightly dreaming, daily digest | done; see the [memory benchmark](#memory-benchmark) |
+| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | planned |
+| 5. Safety | approvals, secrets, Docker isolation, red-team suite | planned |
+| 6. Polish | trace dashboard, cost report, model comparison, write-up | planned |
+
+**MVP:** phases 1 to 4 with three agents and the routing and memory evals.
+
+## Design principles
+
+- **Own code.** The reference project has no stated license, so its code is not reused. Only its ideas (inbox/outbox, timers, file memory, approvals) are used.
+- **Backend-agnostic.** The model sits behind one interface, so the project runs without a specific subscription.
+- **Evals from day one.** Each phase adds tests or metrics.
 
 ## Acknowledgements
 
