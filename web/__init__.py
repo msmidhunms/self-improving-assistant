@@ -1,1 +1,1 @@
-"""Private pages and trace dashboard."""
+"""Private pages and the trace dashboard."""

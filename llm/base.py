@@ -12,6 +12,7 @@ class ToolContext:
     chat_id: str
     event_id: int
     memory_dir: str | None = None
+    agent: str = "assistant"
 
 
 def stamp_time(prompt: str) -> str:

@@ -90,7 +90,7 @@ def test_session_gives_the_backend_instructions_and_memory_location(tmp_path):
     conn = db.connect(tmp_path / "t.db")
     db.add_event(conn, Event(Source.USER, "hi", "console", "1"))
     spy = Spy()
-    sessions = Sessions(agent="assistant", memory_root=tmp_path / "memory")
+    sessions = Sessions(memory_root=tmp_path / "memory")
     worker.run_once(conn, spy, sessions)
     tools, system = spy.calls[0]
     assert tools.memory_dir == str(tmp_path / "memory" / "assistant")

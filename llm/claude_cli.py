@@ -73,6 +73,7 @@ def _mcp_config(tools: ToolContext) -> str:
             "ASSISTANT_CHANNEL": tools.channel,
             "ASSISTANT_CHAT_ID": tools.chat_id,
             "ASSISTANT_EVENT_ID": str(tools.event_id),
+            "ASSISTANT_AGENT": tools.agent,
         },
     }
     if tools.memory_dir:

@@ -23,6 +23,7 @@ def _context() -> ToolContext:
         env["ASSISTANT_CHAT_ID"],
         int(env["ASSISTANT_EVENT_ID"]),
         env.get("ASSISTANT_MEMORY_DIR"),
+        env.get("ASSISTANT_AGENT", "assistant"),
     )
 
 

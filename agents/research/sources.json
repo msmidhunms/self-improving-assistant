@@ -1,0 +1,15 @@
+{
+  "arxiv_categories": ["cs.CL", "cs.AI"],
+  "arxiv_max": 40,
+  "feeds": [
+    {"name": "Hugging Face blog", "url": "https://huggingface.co/blog/feed.xml"},
+    {"name": "OpenAI", "url": "https://openai.com/news/rss.xml"},
+    {"name": "Google DeepMind", "url": "https://deepmind.google/blog/rss.xml"},
+    {"name": "Google Research", "url": "https://research.google/blog/rss/"},
+    {"name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/"},
+    {"name": "Lilian Weng", "url": "https://lilianweng.github.io/index.xml"}
+  ],
+  "lookback_days": 14,
+  "max_candidates": 60,
+  "top_n": 8
+}

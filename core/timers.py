@@ -20,20 +20,25 @@ def _next_run(cron: str, after: datetime) -> datetime:
     return croniter(cron, local).get_next(datetime).astimezone(UTC)
 
 
-def add_followup(conn, channel, chat_id, minutes: float, note: str, dedupe_key=None) -> int:
+def add_followup(
+    conn, channel, chat_id, minutes: float, note: str, dedupe_key=None, agent="assistant"
+) -> int:
     if not 0 < minutes <= 60 * 24 * 366:
         raise ValueError("minutes must be above 0 and at most a year")
     due = _utc_now() + timedelta(minutes=minutes)
-    return _add(conn, channel, chat_id, due, None, note, dedupe_key)
+    return _add(conn, channel, chat_id, due, None, note, dedupe_key, agent)
 
 
-def add_schedule(conn, channel, chat_id, cron: str, instruction: str, dedupe_key=None) -> int:
+def add_schedule(
+    conn, channel, chat_id, cron: str, instruction: str, dedupe_key=None, agent="assistant"
+) -> int:
     if len(cron.split()) != 5 or not croniter.is_valid(cron):
         raise ValueError("cron needs five fields: minute hour day month weekday")
-    return _add(conn, channel, chat_id, _next_run(cron, _utc_now()), cron, instruction, dedupe_key)
+    due = _next_run(cron, _utc_now())
+    return _add(conn, channel, chat_id, due, cron, instruction, dedupe_key, agent)
 
 
-def _add(conn, channel, chat_id, due, cron, text, dedupe_key) -> int:
+def _add(conn, channel, chat_id, due, cron, text, dedupe_key, agent) -> int:
     with conn:
         existing = conn.execute(
             "SELECT id FROM timers WHERE dedupe_key = ?", (dedupe_key,)
@@ -43,9 +48,9 @@ def _add(conn, channel, chat_id, due, cron, text, dedupe_key) -> int:
         if len(list_timers(conn, channel, chat_id)) >= MAX_ACTIVE:
             raise ValueError(f"limit of {MAX_ACTIVE} active timers reached; cancel one first")
         return conn.execute(
-            "INSERT INTO timers (due_at, cron, text, channel, chat_id, dedupe_key)"
-            " VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-            (due.strftime(FORMAT), cron, text, channel, chat_id, dedupe_key),
+            "INSERT INTO timers (due_at, cron, text, channel, chat_id, dedupe_key, agent)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            (due.strftime(FORMAT), cron, text, channel, chat_id, dedupe_key, agent),
         ).fetchone()["id"]
 
 
@@ -89,9 +94,15 @@ def fire_due(conn: sqlite3.Connection, channel: str, now: datetime | None = None
             ).rowcount
             if claimed:
                 conn.execute(
-                    "INSERT INTO events (source, text, channel, chat_id, priority)"
-                    " VALUES (?, ?, ?, ?, 1)",
-                    (Source.SCHEDULER, timer["text"], timer["channel"], timer["chat_id"]),
+                    "INSERT INTO events (source, text, channel, chat_id, priority, agent)"
+                    " VALUES (?, ?, ?, ?, 1, ?)",
+                    (
+                        Source.SCHEDULER,
+                        timer["text"],
+                        timer["channel"],
+                        timer["chat_id"],
+                        timer["agent"],
+                    ),
                 )
                 fired += 1
     return fired

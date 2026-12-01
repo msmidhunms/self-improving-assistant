@@ -9,6 +9,7 @@ class Undeliverable(Exception):
 
 class Channel(Protocol):
     name: str
+    home_chats: list[str]  # where unprompted messages, like the digest, go
 
     def receive(self) -> list[Event]:
         """Return the messages that arrived since the last call."""

@@ -25,6 +25,7 @@ class Event:
     status: Status = Status.PENDING
     id: int | None = None  # set by the database
     external_id: str | None = None  # the channel's message id
+    agent: str = "assistant"  # whose instructions and memory the run uses
 
     @property
     def priority(self) -> int:
