@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design the project is being built toward. Only the repo skeleton and tooling exist today.
+This is the design the project is being built toward. Today the channels, worker, database, sessions and LLM backends exist.
 
 ## Flow
 
@@ -38,6 +38,8 @@ All input becomes a row in `events`, so there is one path to test, replay and re
 ## State
 
 SQLite holds `events`, `outbox` and `timers`. Memory is plain files under each agent's folder.
+
+Which model session a chat is in is kept in memory. After a restart, a new session gets the last few turns from the database.
 
 Event status moves `pending` → `processing` → `done` or `failed`.
 

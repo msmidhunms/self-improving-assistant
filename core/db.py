@@ -74,12 +74,18 @@ def complete(conn: sqlite3.Connection, event: Event, replies: list[str]) -> bool
     return bool(done)
 
 
-def fail(conn: sqlite3.Connection, event: Event) -> None:
+def fail(conn: sqlite3.Connection, event: Event, replies: list[str]) -> None:
+    """Mark the event failed and tell the user, in one transaction."""
     with conn:
-        conn.execute(
+        failed = conn.execute(
             "UPDATE events SET status = 'failed' WHERE id = ? AND status = 'processing'",
             (event.id,),
-        )
+        ).rowcount
+        if failed:
+            conn.executemany(
+                "INSERT INTO outbox (event_id, channel, chat_id, text) VALUES (?, ?, ?, ?)",
+                [(event.id, event.channel, event.chat_id, text) for text in replies],
+            )
 
 
 def recover(conn: sqlite3.Connection) -> None:
@@ -98,6 +104,25 @@ def pending_replies(conn: sqlite3.Connection, channel: str) -> list[sqlite3.Row]
         "SELECT id, chat_id, text FROM outbox WHERE channel = ? AND status = 'pending' ORDER BY id",
         (channel,),
     ).fetchall()
+
+
+def recent_turns(
+    conn: sqlite3.Connection, channel: str, chat_id: str, limit: int
+) -> list[tuple[str, str]]:
+    """The last answered (message, reply) pairs of a chat, oldest first."""
+    rows = conn.execute(
+        "SELECT e.text AS message, o.text AS reply FROM events e"
+        " JOIN outbox o ON o.event_id = e.id"
+        " WHERE e.channel = ? AND e.chat_id = ? AND e.source = 'user' AND e.status = 'done'"
+        " ORDER BY e.id DESC, o.id DESC LIMIT ?",
+        (channel, chat_id, limit),
+    ).fetchall()
+    return [(row["message"], row["reply"]) for row in reversed(rows)]
+
+
+def mark_failed(conn: sqlite3.Connection, reply_id: int) -> None:
+    with conn:
+        conn.execute("UPDATE outbox SET status = 'failed' WHERE id = ?", (reply_id,))
 
 
 def mark_sent(conn: sqlite3.Connection, reply_id: int) -> None:

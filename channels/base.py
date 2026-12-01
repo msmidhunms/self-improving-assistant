@@ -3,6 +3,10 @@ from typing import Protocol
 from core.events import Event
 
 
+class Undeliverable(Exception):
+    """The channel rejected a reply for good, so retrying will not help."""
+
+
 class Channel(Protocol):
     name: str
 
@@ -10,4 +14,6 @@ class Channel(Protocol):
         """Return the messages that arrived since the last call."""
         ...
 
-    def send(self, chat_id: str, text: str) -> None: ...
+    def send(self, chat_id: str, text: str) -> None:
+        """Raise OSError for a temporary failure and Undeliverable for a permanent one."""
+        ...
