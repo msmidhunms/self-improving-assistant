@@ -2,7 +2,7 @@
 
 An always-on personal assistant built from an orchestrator and specialist agents. Each agent has its own instructions, memory and tool permissions, and an eval suite measures how well routing, memory and safety work.
 
-> **Status:** early development. The core loop, reminders and schedules work with the Claude backend. Long-term memory and specialist agents are not built yet.
+> **Status:** early development. The core loop, reminders and schedules work with the Claude backend, and are implemented but untested with a real open-weights model. Long-term memory and specialist agents are not built yet.
 
 ## Goals
 
@@ -89,7 +89,7 @@ With `--backend claude`, ask in plain words: "remind me in 5 minutes", "every mo
 - Timers fire only while the assistant is running on the channel that created them. A time missed while it was off fires once at the next start.
 - Schedules use the computer's local time zone.
 - Each chat can have 20 active timers. Every firing is a model call.
-- The `openai` and `echo` backends cannot set timers.
+- The `openai` backend needs a model that supports tool calling (for Ollama, one with the "tools" tag). It has been tested only against a fake server. The `echo` backend cannot set timers.
 
 Messages that arrive while the assistant is busy are answered together.
 

@@ -1,10 +1,9 @@
 import json
 import subprocess
 import sys
-from datetime import datetime
 from pathlib import Path
 
-from llm.base import Reply, ToolContext
+from llm.base import Reply, ToolContext, stamp_time
 
 ROOT = str(Path(__file__).parents[1])
 
@@ -34,9 +33,7 @@ class ClaudeCLI:
         command += ["--system-prompt", SYSTEM_PROMPT]
         if tools:
             command += ["--mcp-config", _mcp_config(tools), "--allowedTools", "mcp__assistant"]
-            # in the prompt, because a resumed session keeps its first system prompt
-            now = datetime.now().astimezone().strftime("%A %Y-%m-%d %H:%M %Z")
-            prompt = f"[Current local time: {now}]\n{prompt}"
+            prompt = stamp_time(prompt)
         if session_id:
             command += ["--resume", session_id]
         # the prompt goes through stdin so message text is never parsed as a flag

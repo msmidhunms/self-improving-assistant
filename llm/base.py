@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 
@@ -10,6 +11,13 @@ class ToolContext:
     channel: str
     chat_id: str
     event_id: int
+
+
+def stamp_time(prompt: str) -> str:
+    """Prefix the local time, which the model needs to set reminders. Not in the system
+    prompt, because a resumed session keeps its first one."""
+    now = datetime.now().astimezone().strftime("%A %Y-%m-%d %H:%M %Z")
+    return f"[Current local time: {now}]\n{prompt}"
 
 
 @dataclass(frozen=True)

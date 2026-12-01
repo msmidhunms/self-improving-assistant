@@ -59,5 +59,5 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 
 - A retried run is deduplicated only when it repeats a tool call with identical arguments.
 - Scheduled replies are not part of the user's session, so a follow-up like "snooze that" lacks context.
-- Only the Claude backend can use tools.
+- The open-weights backend's tool loop has been tested only against a fake server.
 - Folder rules alone do not enforce isolation. Phase 5 adds container boundaries.
