@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS outbox (
     channel    TEXT NOT NULL,
     chat_id    TEXT NOT NULL,
     text       TEXT NOT NULL,
+    buttons    TEXT,  -- JSON list of [label, data] pairs, for channels that can show them
     dedupe_key TEXT,  -- stops a retried run from repeating a tool call
     status     TEXT NOT NULL DEFAULT 'pending'
                CHECK (status IN ('pending', 'processing', 'done', 'failed')),
@@ -55,4 +56,19 @@ CREATE TABLE IF NOT EXISTS routing_log (
     output_tokens INTEGER NOT NULL DEFAULT 0,
     seconds       REAL NOT NULL DEFAULT 0,
     created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS approvals (
+    id         INTEGER PRIMARY KEY,
+    kind       TEXT NOT NULL,
+    payload    TEXT NOT NULL,  -- JSON
+    channel    TEXT NOT NULL,
+    chat_id    TEXT NOT NULL,
+    event_id   INTEGER REFERENCES events (id),
+    status     TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'approved', 'denied', 'expired', 'failed')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT NOT NULL,  -- UTC; a request not answered by then counts as denied
+    decided_at TEXT,
+    UNIQUE (kind, event_id)
 );

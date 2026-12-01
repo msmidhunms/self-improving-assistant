@@ -24,6 +24,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     added = [("events", "batch_id INTEGER"), ("outbox", "dedupe_key TEXT")]
     for table, column in [
         *added,
+        ("outbox", "buttons TEXT"),
         ("timers", "dedupe_key TEXT"),
         ("events", agent),
         ("timers", agent),
@@ -89,7 +90,7 @@ def claim_next(conn: sqlite3.Connection) -> Event | None:
     )
 
 
-def complete(conn: sqlite3.Connection, event: Event, replies: list[str]) -> bool:
+def complete(conn: sqlite3.Connection, event: Event, replies: list) -> bool:
     """Write replies and mark the run's events done in one transaction.
 
     Returns False, writing nothing, if the event is not being processed.
@@ -97,23 +98,33 @@ def complete(conn: sqlite3.Connection, event: Event, replies: list[str]) -> bool
     return _finish(conn, event, Status.DONE, replies)
 
 
-def fail(conn: sqlite3.Connection, event: Event, replies: list[str]) -> bool:
+def fail(conn: sqlite3.Connection, event: Event, replies: list) -> bool:
     """Mark the run's events failed and tell the user, in one transaction."""
     return _finish(conn, event, Status.FAILED, replies)
 
 
-def _finish(conn: sqlite3.Connection, event: Event, status: Status, replies: list[str]) -> bool:
+Reply = str | tuple[str, list[list[str]]]  # text, or text with [label, data] buttons
+
+
+def _finish(conn: sqlite3.Connection, event: Event, status: Status, replies: list[Reply]) -> bool:
     with conn:
         finished = conn.execute(
             "UPDATE events SET status = ? WHERE batch_id = ? AND status = 'processing'",
             (status, event.id),
         ).rowcount
         if finished:
-            conn.executemany(
-                "INSERT INTO outbox (event_id, channel, chat_id, text) VALUES (?, ?, ?, ?)",
-                [(event.id, event.channel, event.chat_id, text) for text in replies],
-            )
+            for reply in replies:
+                text, buttons = (reply, None) if isinstance(reply, str) else reply
+                conn.execute(
+                    "INSERT INTO outbox (event_id, channel, chat_id, text, buttons)"
+                    " VALUES (?, ?, ?, ?, ?)",
+                    (event.id, event.channel, event.chat_id, text, _json(buttons)),
+                )
     return bool(finished)
+
+
+def _json(buttons: list[list[str]] | None) -> str | None:
+    return json.dumps(buttons) if buttons else None
 
 
 def recover(conn: sqlite3.Connection) -> None:
@@ -129,7 +140,8 @@ def recover(conn: sqlite3.Connection) -> None:
 
 def pending_replies(conn: sqlite3.Connection, channel: str) -> list[sqlite3.Row]:
     return conn.execute(
-        "SELECT id, chat_id, text FROM outbox WHERE channel = ? AND status = 'pending' ORDER BY id",
+        "SELECT id, chat_id, text, buttons FROM outbox"
+        " WHERE channel = ? AND status = 'pending' ORDER BY id",
         (channel,),
     ).fetchall()
 
@@ -152,14 +164,19 @@ def recent_turns(
 
 
 def queue_reply(
-    conn: sqlite3.Connection, channel: str, chat_id: str, text: str, dedupe_key: str
+    conn: sqlite3.Connection,
+    channel: str,
+    chat_id: str,
+    text: str,
+    dedupe_key: str | None = None,
+    buttons: list[list[str]] | None = None,
 ) -> None:
     """Queue a message outside a run's final reply. A repeated key is ignored."""
     with conn:
         conn.execute(
-            "INSERT INTO outbox (channel, chat_id, text, dedupe_key) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT (dedupe_key) DO NOTHING",
-            (channel, chat_id, text, dedupe_key),
+            "INSERT INTO outbox (channel, chat_id, text, dedupe_key, buttons)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT (dedupe_key) DO NOTHING",
+            (channel, chat_id, text, dedupe_key, _json(buttons)),
         )
 
 

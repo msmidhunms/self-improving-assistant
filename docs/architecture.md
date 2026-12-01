@@ -1,6 +1,6 @@
 # Architecture
 
-Phases 0 to 3 and the router from phase 4 are built. Spawning agents, the memory broker, approvals, isolation and the routing and safety evals are still planned.
+Phases 0 to 3 and most of phase 4 are built: the router, approvals and the spawner. The memory broker, isolation and the safety eval are still planned.
 
 ## Flow
 
@@ -36,7 +36,9 @@ One process runs a receiver thread, the worker on the main thread, a delivery th
 | LLM layer | `llm/` | one backend interface with an adapter per model |
 | Router | `orchestrator/` | pick the agent or agents for a message; validated, with fallbacks |
 | Registry | `core/registry.py` | the agents that exist, from `agents/*/agent.json`, and their usage |
-| Spawner, memory broker | `orchestrator/` | planned |
+| Approvals | `orchestrator/approvals.py` | ask before something outward-facing happens; a timeout means no |
+| Spawner | `orchestrator/spawner.py` | create an approved agent from the template, with a seed note |
+| Memory broker | `orchestrator/` | planned |
 | Agents | `agents/` | one workspace each: instructions, memory, skills |
 | Tool server | `tools/` | `send_message`, timers, approvals |
 | Web | `web/` | private pages and the trace dashboard |
@@ -78,9 +80,10 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 
 ## Known gaps
 
-- A `spawn` decision is logged but not acted on.
+- Spawned agents are never retired automatically.
+- The default Haiku router rarely proposes a new agent; Sonnet does. A cheaper way to notice recurring topics is not built.
 - Routing adds a model call to every message sent to the assistant. A `multi` decision runs its agents one after another.
-- Routing accuracy is measured on 151 hand-written messages (see the README). It is weakest at deciding to spawn: Haiku proposed it for 1 of 12 messages that called for it, and the 0.7 confidence rule blocks half of Sonnet's 10 proposals.
+- Routing accuracy is measured on 151 hand-written messages (see the README). It is weakest at deciding to spawn: Haiku proposed it for 1 of 12 messages that called for it, Sonnet for 10. The spawn confidence rule was lowered to 0.5 after seeing these results, so that figure is optimistic.
 - A retried run is deduplicated only when it repeats a tool call with identical arguments.
 - Scheduled replies are not part of the user's session, so a follow-up like "snooze that" lacks context.
 - A note changed during a session shows in the index only when the next session starts.

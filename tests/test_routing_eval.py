@@ -150,3 +150,19 @@ def test_your_own_messages_can_be_added(tmp_path):
     first, second = load_extra(path)
     assert (first.id, first.category) == ("real-001", "real")
     assert (second.category, second.last_agent) == ("mine", "career")
+
+
+def test_a_saved_run_can_be_scored_again_under_the_current_rules(tmp_path):
+    cases = [Case("a", "k", "t", "spawn"), Case("b", "k", "t", "handle_self")]
+    rows = [row("handle_self", "spawn", [], confidence=0.55), row("handle_self")]
+    path = tmp_path / "saved.json"
+    path.write_text(
+        json.dumps(
+            {
+                "cases": [c.__dict__ | {"acceptable": list(c.acceptable)} for c in cases],
+                "results": {"m": [r.__dict__ for r in rows]},
+            }
+        )
+    )
+    _, rescored = run.rescore(path)
+    assert [r.got for r in rescored["m"]] == ["spawn", "handle_self"]  # 0.55 now clears the bar

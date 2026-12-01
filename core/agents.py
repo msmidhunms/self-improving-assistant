@@ -6,11 +6,10 @@ from pathlib import Path
 
 from core import registry
 from core.events import Event
-from core.memory import ROOT
 
 
-def available(agents_dir: Path = ROOT / "agents") -> set[str]:
-    return set(registry.active(agents_dir))
+def available(where: Path | None = None) -> set[str]:
+    return set(registry.active(where))
 
 
 def route(event: Event, known: set[str]) -> Event:
