@@ -22,6 +22,7 @@ class Telegram:
     def __init__(self, token: str, allowed_chat_ids: set[str]):
         self._base = f"https://api.telegram.org/bot{token}/"
         self.allowed = allowed_chat_ids
+        self.home_chats = sorted(allowed_chat_ids)
         self.offset = 0
 
     def call(self, method: str, **params) -> object:

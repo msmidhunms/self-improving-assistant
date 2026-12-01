@@ -31,16 +31,16 @@ def set_followup(ctx: ToolContext, minutes: float, note: str) -> str:
     """Wake up once after `minutes`. `note` says what to do or remind the user of then."""
     conn = db.connect(ctx.db_path)
     key = _dedupe_key(ctx, "followup", minutes, note)
-    return f"timer {timers.add_followup(conn, ctx.channel, ctx.chat_id, minutes, note, key)} set"
+    timer = timers.add_followup(conn, ctx.channel, ctx.chat_id, minutes, note, key, ctx.agent)
+    return f"timer {timer} set"
 
 
 def create_schedule(ctx: ToolContext, cron: str, instruction: str) -> str:
     """Repeat on a five-field cron expression in the user's local time, e.g. '0 8 * * *'."""
     conn = db.connect(ctx.db_path)
     key = _dedupe_key(ctx, "schedule", cron, instruction)
-    return (
-        f"timer {timers.add_schedule(conn, ctx.channel, ctx.chat_id, cron, instruction, key)} set"
-    )
+    timer = timers.add_schedule(conn, ctx.channel, ctx.chat_id, cron, instruction, key, ctx.agent)
+    return f"timer {timer} set"
 
 
 def list_timers(ctx: ToolContext) -> str:

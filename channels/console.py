@@ -3,6 +3,7 @@ from core.events import Event, Source
 
 class Console:
     name = "console"
+    home_chats = ["local"]
 
     def receive(self) -> list[Event]:
         """Block until a line is typed. Raises EOFError on Ctrl-D."""

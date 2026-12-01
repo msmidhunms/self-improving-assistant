@@ -3,7 +3,7 @@ import time
 
 from core import db
 from core.events import Event, Source
-from core.memory import ROOT, Memory, system_prompt
+from core.memory import Memory, system_prompt
 from llm.base import LLMBackend, Reply, ToolContext
 
 WINDOW_SECONDS = 30 * 60
@@ -24,28 +24,39 @@ class Sessions:
         self,
         window: float = WINDOW_SECONDS,
         clock=time.monotonic,
-        agent: str | None = None,
-        memory_root=ROOT / "memory",
+        memory_root=None,
     ):
-        self.agent = agent
-        self.memory = Memory(memory_root / agent) if agent else None
+        self.memory_root = memory_root  # None runs agents without memory or instructions
+        self._memories: dict[str, Memory] = {}
         self.window = window
         self.clock = clock
-        self._chats: dict[tuple[str, str], tuple[str, float]] = {}
+        self._chats: dict[tuple[str, str, str], tuple[str, float]] = {}
+
+    def _memory(self, agent: str) -> Memory | None:
+        if self.memory_root is None:
+            return None
+        if agent not in self._memories:
+            self._memories[agent] = Memory(self.memory_root / agent)
+        return self._memories[agent]
 
     def run(self, conn: sqlite3.Connection, backend: LLMBackend, event: Event) -> Reply:
         db_path = conn.execute("PRAGMA database_list").fetchone()["file"]
-        memory_dir = str(self.memory.directory) if self.memory else None
-        tools = ToolContext(db_path, event.channel, event.chat_id, event.id, memory_dir)
-        system = system_prompt(self.agent, self.memory) if self.memory else None
+        memory = self._memory(event.agent)
+        memory_dir = str(memory.directory) if memory else None
+        tools = ToolContext(
+            db_path, event.channel, event.chat_id, event.id, memory_dir, event.agent
+        )
+        system = system_prompt(event.agent, memory) if memory else None
         # scheduled runs never share the user's conversation
         if event.source is not Source.USER:
             return backend.run(SCHEDULED_PROMPT + event.text, tools=tools, system=system)
-        key = (event.channel, event.chat_id)
+        key = (event.agent, event.channel, event.chat_id)
         session_id, last_used = self._chats.get(key, (None, 0.0))
         prompt = event.text
         if key not in self._chats:
-            prompt = _with_history(db.recent_turns(conn, *key, CARRY_TURNS), prompt)
+            prompt = _with_history(
+                db.recent_turns(conn, *key[1:], CARRY_TURNS, event.agent), prompt
+            )
         elif self.clock() - last_used > self.window:
             session_id = None
         try:

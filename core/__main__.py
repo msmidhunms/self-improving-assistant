@@ -8,9 +8,11 @@ import sys
 import threading
 from datetime import datetime
 
+from agents.research import digest
 from channels.console import Console
 from channels.telegram import Telegram
-from core import db, dreaming, timers, worker
+from core import agents, db, dreaming, timers, worker
+from core.memory import ROOT
 from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
 from llm.echo import Echo
@@ -37,9 +39,10 @@ def telegram_from_env() -> Telegram:
 
 def receive_loop(db_path: str, channel, stop: threading.Event) -> None:
     conn = db.connect(db_path)
+    known = agents.available()
     while not stop.is_set():
         for event in channel.receive():
-            db.add_event(conn, event)
+            db.add_event(conn, agents.route(event, known))
 
 
 def outbound_loop(db_path: str, channel, stop: threading.Event) -> None:
@@ -58,6 +61,21 @@ def dream_loop(backend, every_days: int, stop: threading.Event) -> None:
         if now.hour >= DREAM_HOUR:
             for agent, report in dreaming.run_due(backend, now.date(), every_days).items():
                 logging.info("dreamed %s: %s", agent, report)
+        stop.wait(300)
+
+
+def digest_loop(backend, channel, hour: int, stop: threading.Event) -> None:
+    """Send the research digest once a day, after `hour` local time."""
+    conn = db.connect("assistant.db")
+    base_url = os.environ.get("DIGEST_BASE_URL")
+    while not stop.is_set():
+        now = datetime.now()
+        if now.hour >= hour:
+            try:
+                if digest.run_due(backend, channel, conn, now.date(), base_url):
+                    logging.info("research digest queued")
+            except Exception:
+                logging.exception("research digest failed; will retry")
         stop.wait(300)
 
 
@@ -82,7 +100,7 @@ def main() -> None:
     parser.add_argument("--channel", choices=["console", "telegram"], default="console")
     parser.add_argument("--backend", choices=BACKENDS, default="echo")
     parser.add_argument("--dream-every", type=int, default=1, help="days; 0 turns dreaming off")
-    parser.add_argument("--agent", default="assistant", help="folder name under agents/")
+    parser.add_argument("--digest-hour", type=int, default=7, help="local hour; -1 turns it off")
     args = parser.parse_args()
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
 
@@ -94,7 +112,7 @@ def main() -> None:
         sys.exit("The assistant is already running in this folder.")
 
     channel = telegram_from_env() if args.channel == "telegram" else Console()
-    backend, sessions = BACKENDS[args.backend](), Sessions(agent=args.agent)
+    backend, sessions = BACKENDS[args.backend](), Sessions(memory_root=ROOT / "memory")
     conn = db.connect("assistant.db")
     db.recover(conn)
     stop = threading.Event()
@@ -102,6 +120,8 @@ def main() -> None:
     outbound = start(outbound_loop, "assistant.db", channel, stop)
     if args.dream_every > 0 and args.backend != "echo":
         start(dream_loop, BACKENDS[args.backend](), args.dream_every, stop)
+    if args.digest_hour >= 0 and args.backend != "echo":
+        start(digest_loop, BACKENDS[args.backend](), channel, args.digest_hour, stop)
     try:
         while True:
             stopping = stop.is_set()

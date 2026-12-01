@@ -1,17 +1,28 @@
 # Architecture
 
-This is the design the project is being built toward. Today the channels, worker, database, sessions, LLM backends, scheduler and tool server exist.
+Phases 0 to 3 are built. The orchestrator, approvals, isolation and evals are still planned, so `/agent` prefixes stand in for routing today.
 
 ## Flow
 
 ```
- Telegram / console ──> events (inbox) ──> worker ──> orchestrator ──> agent ──> LLM backend
-                             ^                │                          │
-        scheduler (timers) ──┘                v                          └──> tool server (MCP)
-                                           outbox ──> Telegram / console
+ Telegram / console ──> receiver ──> events (inbox) ──────┐
+                        (routes "/research ..."           │ pending messages of
+                         to that agent)                   │ one chat are merged
+                                                          v
+ timers ──> scheduler (fires due timers) ───────────> worker ──> session ──> LLM backend
+                                                         │          │            │
+                                                         │          │            └─> tools: timers,
+                                                         │          │                send_message, notes
+                                                         │          └─ agent instructions + memory index
+                                                         v
+                                                      outbox ──> delivery ──> Telegram / console
+
+ Daily jobs in the same process: dreaming (notes), research digest
 ```
 
 All input becomes a row in `events`, so there is one path to test, replay and recover.
+
+One process runs a receiver thread, the worker on the main thread, a delivery thread (due timers and outbox), and one thread each for dreaming and the digest. Each thread has its own SQLite connection.
 
 ## Components
 
@@ -19,9 +30,10 @@ All input becomes a row in `events`, so there is one path to test, replay and re
 |---|---|---|
 | Channels | `channels/` | turn incoming messages into events and deliver outbox rows |
 | Worker | `core/` | claim pending events, run them, record the result |
-| Scheduler | `core/` | turn due timers into events with `source=scheduler` |
+| Scheduler | `core/` | turn due timers into events with `source=scheduler`, for the agent that set them |
+| Research digest | `agents/research/` | scan sources, pick items, write the page, queue the summary |
 | LLM layer | `llm/` | one backend interface with an adapter per model |
-| Orchestrator | `orchestrator/` | route, spawn agents, broker memory, keep the registry |
+| Orchestrator | `orchestrator/` | planned: route, spawn agents, broker memory, keep the registry |
 | Agents | `agents/` | one workspace each: instructions, memory, skills |
 | Tool server | `tools/` | `send_message`, timers, approvals |
 | Web | `web/` | private pages and the trace dashboard |

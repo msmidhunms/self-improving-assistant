@@ -19,8 +19,14 @@ def connect(path: str | Path) -> sqlite3.Connection:
 
 def _migrate(conn: sqlite3.Connection) -> None:
     """Add columns that a database created by an earlier version does not have."""
+    agent = "agent TEXT NOT NULL DEFAULT 'assistant'"
     added = [("events", "batch_id INTEGER"), ("outbox", "dedupe_key TEXT")]
-    for table, column in [*added, ("timers", "dedupe_key TEXT")]:
+    for table, column in [
+        *added,
+        ("timers", "dedupe_key TEXT"),
+        ("events", agent),
+        ("timers", agent),
+    ]:
         existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column.split()[0] not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
@@ -32,8 +38,8 @@ def add_event(conn: sqlite3.Connection, event: Event) -> int | None:
     """Queue an event. Returns None if this channel message was already queued."""
     with conn:
         row = conn.execute(
-            "INSERT INTO events (source, text, channel, chat_id, external_id, priority)"
-            " VALUES (?, ?, ?, ?, ?, ?)"
+            "INSERT INTO events (source, text, channel, chat_id, external_id, priority, agent)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT (channel, chat_id, external_id) DO NOTHING RETURNING id",
             (
                 event.source,
@@ -42,6 +48,7 @@ def add_event(conn: sqlite3.Connection, event: Event) -> int | None:
                 event.chat_id,
                 event.external_id,
                 event.priority,
+                event.agent,
             ),
         ).fetchone()
     return row["id"] if row else None
@@ -66,8 +73,8 @@ def claim_next(conn: sqlite3.Connection) -> Event | None:
             batch += conn.execute(
                 "UPDATE events SET status = 'processing', attempts = attempts + 1, batch_id = ?"
                 " WHERE status = 'pending' AND source = 'user' AND channel = ? AND chat_id = ?"
-                " RETURNING *",
-                (head["id"], head["channel"], head["chat_id"]),
+                " AND agent = ? RETURNING *",
+                (head["id"], head["channel"], head["chat_id"], head["agent"]),
             ).fetchall()
     return Event(
         source=Source(head["source"]),
@@ -75,6 +82,7 @@ def claim_next(conn: sqlite3.Connection) -> Event | None:
         channel=head["channel"],
         chat_id=head["chat_id"],
         external_id=head["external_id"],
+        agent=head["agent"],
         status=Status(head["status"]),
         id=head["id"],
     )
@@ -126,17 +134,18 @@ def pending_replies(conn: sqlite3.Connection, channel: str) -> list[sqlite3.Row]
 
 
 def recent_turns(
-    conn: sqlite3.Connection, channel: str, chat_id: str, limit: int
+    conn: sqlite3.Connection, channel: str, chat_id: str, limit: int, agent: str = "assistant"
 ) -> list[tuple[str, str]]:
-    """The last answered (message, reply) pairs of a chat, oldest first."""
+    """The last answered (message, reply) pairs of a chat with one agent, oldest first."""
     rows = conn.execute(
         "SELECT (SELECT group_concat(text, char(10)) FROM (SELECT text FROM events m"
         " WHERE m.batch_id = e.id OR m.id = e.id ORDER BY m.id)) AS message,"
         " o.text AS reply FROM events e"
         " JOIN outbox o ON o.event_id = e.id"
-        " WHERE e.channel = ? AND e.chat_id = ? AND e.source = 'user' AND e.status = 'done'"
+        " WHERE e.channel = ? AND e.chat_id = ? AND e.agent = ?"
+        " AND e.source = 'user' AND e.status = 'done'"
         " ORDER BY e.id DESC, o.id DESC LIMIT ?",
-        (channel, chat_id, limit),
+        (channel, chat_id, agent, limit),
     ).fetchall()
     return [(row["message"], row["reply"]) for row in reversed(rows)]
 

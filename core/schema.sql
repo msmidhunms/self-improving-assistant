@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS events (
     status      TEXT NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'processing', 'done', 'failed')),
     attempts    INTEGER NOT NULL DEFAULT 0,
+    agent       TEXT NOT NULL DEFAULT 'assistant',
     batch_id    INTEGER,  -- id of the first event of the run that handled this one
     created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (channel, chat_id, external_id)
@@ -36,6 +37,7 @@ CREATE TABLE IF NOT EXISTS timers (
     channel    TEXT NOT NULL,
     chat_id    TEXT NOT NULL,
     dedupe_key TEXT,
+    agent      TEXT NOT NULL DEFAULT 'assistant',
     status     TEXT NOT NULL DEFAULT 'pending'
                CHECK (status IN ('pending', 'processing', 'done', 'failed')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP

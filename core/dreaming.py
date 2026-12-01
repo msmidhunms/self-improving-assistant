@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 from core.memory import NOTE_MAX_CHARS, ROOT, Memory, MemoryChanged, Note
+from llm.ask import ask_json
 from llm.base import LLMBackend
 
 log = logging.getLogger(__name__)
@@ -138,27 +139,11 @@ def _ask(backend: LLMBackend, notes: list[Note], today: date, report: Report) ->
         for n in notes
     ]
     task = TASK.format(today=today, target=NOTE_TARGET_CHARS, notes=json.dumps(shown, indent=1))
-    prompt, error = task, ""
-    for _ in range(ATTEMPTS):
-        reply = backend.run(prompt, system=SYSTEM)
-        report.input_tokens += reply.input_tokens
-        report.output_tokens += reply.output_tokens
-        try:
-            return _check(_parse(reply.text), {n.name for n in notes})
-        except ValueError as problem:
-            error = str(problem)
-            prompt = f"{task}\nYour previous reply was rejected: {error}. Reply with valid JSON."
-    raise ValueError(f"model plan invalid: {error}")
-
-
-def _parse(text: str) -> dict:
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("no JSON object found")
-    try:
-        return json.loads(text[start : end + 1])
-    except json.JSONDecodeError as error:
-        raise ValueError(f"bad JSON: {error}") from None
+    existing = {n.name for n in notes}
+    plan, tokens_in, tokens_out = ask_json(backend, task, SYSTEM, lambda p: _check(p, existing))
+    report.input_tokens += tokens_in
+    report.output_tokens += tokens_out
+    return plan
 
 
 def _check(plan: object, existing: set[str]) -> dict:
