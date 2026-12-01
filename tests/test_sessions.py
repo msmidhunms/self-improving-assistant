@@ -10,7 +10,7 @@ class Spy:
     def __init__(self):
         self.calls = []
 
-    def run(self, prompt, session_id=None, tools=None):
+    def run(self, prompt, session_id=None, tools=None, system=None):
         self.calls.append((prompt, session_id))
         return Reply(f"reply {len(self.calls)}", session_id or f"s{len(self.calls)}", 0, 0)
 

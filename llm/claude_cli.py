@@ -18,7 +18,11 @@ class ClaudeCLI:
         self.timeout = timeout
 
     def run(
-        self, prompt: str, session_id: str | None = None, tools: ToolContext | None = None
+        self,
+        prompt: str,
+        session_id: str | None = None,
+        tools: ToolContext | None = None,
+        system: str | None = None,
     ) -> Reply:
         # --restricted and no built-in tools: user settings, plugins, hooks and files stay out.
         # Not --safe-mode, which also blocks the assistant's own MCP server.
@@ -30,7 +34,7 @@ class ClaudeCLI:
             "--tools",
             "",
         ]
-        command += ["--system-prompt", SYSTEM_PROMPT]
+        command += ["--system-prompt", system or SYSTEM_PROMPT]
         if tools:
             command += ["--mcp-config", _mcp_config(tools), "--allowedTools", "mcp__assistant"]
             prompt = stamp_time(prompt)
@@ -71,4 +75,6 @@ def _mcp_config(tools: ToolContext) -> str:
             "ASSISTANT_EVENT_ID": str(tools.event_id),
         },
     }
+    if tools.memory_dir:
+        server["env"]["ASSISTANT_MEMORY_DIR"] = tools.memory_dir
     return json.dumps({"mcpServers": {"assistant": server}})

@@ -69,6 +69,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", choices=["console", "telegram"], default="console")
     parser.add_argument("--backend", choices=BACKENDS, default="echo")
+    parser.add_argument("--agent", default="assistant", help="folder name under agents/")
     args = parser.parse_args()
     logging.basicConfig(format="%(levelname)s %(message)s")
 
@@ -80,7 +81,7 @@ def main() -> None:
         sys.exit("The assistant is already running in this folder.")
 
     channel = telegram_from_env() if args.channel == "telegram" else Console()
-    backend, sessions = BACKENDS[args.backend](), Sessions()
+    backend, sessions = BACKENDS[args.backend](), Sessions(agent=args.agent)
     conn = db.connect("assistant.db")
     db.recover(conn)
     stop = threading.Event()
