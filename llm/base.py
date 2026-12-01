@@ -13,6 +13,7 @@ class ToolContext:
     event_id: int
     memory_dir: str | None = None
     agent: str = "assistant"
+    allowed: tuple[str, ...] | None = None  # tool names this agent may use; None means all
 
 
 def stamp_time(prompt: str) -> str:

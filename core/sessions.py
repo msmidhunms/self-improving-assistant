@@ -1,7 +1,7 @@
 import sqlite3
 import time
 
-from core import db
+from core import db, registry
 from core.events import Event, Source
 from core.memory import Memory, system_prompt
 from llm.base import LLMBackend, Reply, ToolContext
@@ -43,8 +43,10 @@ class Sessions:
         db_path = conn.execute("PRAGMA database_list").fetchone()["file"]
         memory = self._memory(event.agent)
         memory_dir = str(memory.directory) if memory else None
+        info = registry.load().get(event.agent)
+        allowed = info.tools if info else None
         tools = ToolContext(
-            db_path, event.channel, event.chat_id, event.id, memory_dir, event.agent
+            db_path, event.channel, event.chat_id, event.id, memory_dir, event.agent, allowed
         )
         system = system_prompt(event.agent, memory) if memory else None
         # scheduled runs never share the user's conversation

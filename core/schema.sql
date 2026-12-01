@@ -42,3 +42,17 @@ CREATE TABLE IF NOT EXISTS timers (
                CHECK (status IN ('pending', 'processing', 'done', 'failed')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS routing_log (
+    id            INTEGER PRIMARY KEY,
+    event_id      INTEGER NOT NULL REFERENCES events (id),
+    decision      TEXT NOT NULL,   -- what was done: handle_self, route, multi or spawn
+    proposed      TEXT NOT NULL,   -- what the router first asked for, before confidence rules
+    agents        TEXT NOT NULL,   -- JSON list of the agents that ran
+    confidence    REAL NOT NULL,
+    reason        TEXT NOT NULL,
+    input_tokens  INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    seconds       REAL NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

@@ -2,12 +2,13 @@
 
 An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram (or the terminal), sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
 
-> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. Not built yet: the orchestrator that routes between agents, approvals and isolation, and the routing and safety evals.
+> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. Not built yet: creating new agents on demand, sharing memory between agents, approvals and isolation, and the routing and safety evals.
 
 ## What it does
 
 - **Always on:** every message, timer and job goes through one SQLite inbox, so work survives restarts and crashes.
 - **Reminders and schedules:** "remind me in 5 minutes", "every morning at 8 send me a quote".
+- **Specialist agents:** a cheap router sends each message to the assistant, a career coach, a learning coach or the research agent, and you can address one directly with `/career ...`.
 - **Remembers you:** each agent keeps notes between conversations and recalls them in new sessions.
 - **Improves its memory:** a nightly job merges duplicates, drops facts that newer ones contradict, and removes expired facts.
 - **Follows research:** a daily digest of new arXiv papers and AI blog posts, ranked for your interests, plus a chat with the research agent about it.
@@ -20,11 +21,12 @@ An always-on personal assistant that keeps its own notes, tidies them every nigh
                         (sends "/research ..."            │ pending messages of
                          to the research agent)           │ one chat are merged
                                                           v
- timers ──> scheduler (fires due timers) ───────────> worker ──> session ──> LLM backend
+ timers ──> scheduler (fires due timers) ───────────> worker ─> router ─> session ─> LLM backend
                                                          │          │            │
                                                          │          │            └─> tools: timers,
                                                          │          │                send_message, notes
-                                                         │          └─ agent instructions + memory index
+                                                         │          └─ the chosen agent's instructions
+                                                         │             and memory index
                                                          v
                                                       outbox ──> delivery ──> Telegram / console
 
@@ -59,9 +61,9 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 | `llm/` | backend interface; Claude CLI, OpenAI-compatible and echo backends | working |
 | `channels/` | Telegram and console | working |
 | `tools/` | tool functions and the MCP server that offers them to Claude | working |
-| `agents/` | one folder per agent: `instructions.md`; `research/` also holds the digest code | `assistant`, `research` working; `career`, `learning` empty |
+| `agents/` | one folder per agent: `agent.json` (role, tools) and `instructions.md`; `research/` also holds the digest code | `assistant`, `research`, `career`, `learning` working |
 | `web/` | a static server for the digest pages | working; the dashboard is planned |
-| `orchestrator/` | router, spawner, memory broker, registry | planned (phase 4) |
+| `orchestrator/` | the router; the spawner and memory broker are planned | router working |
 | `evals/` | the memory benchmark; routing and safety evals come later | memory benchmark working |
 | `docker/` | container setup | planned (phase 5) |
 
@@ -98,6 +100,23 @@ Ask in plain words: "remind me in 5 minutes", "every morning at 8 send me a quot
 - The `openai` backend needs a model that supports tool calling (for Ollama, one with the "tools" tag) and has been tested only against a fake server. The `echo` backend cannot set timers.
 
 Messages that arrive while the assistant is busy are answered together.
+
+### Agents and routing
+
+| Agent | Does |
+|---|---|
+| `assistant` | everyday chat, reminders and schedules, and anything no specialist covers; it is also the router's fallback |
+| `career` | job search, CV and cover letters, interview preparation |
+| `learning` | study plans, explanations, quizzes, progress on topics |
+| `research` | papers, AI news and the daily digest |
+
+A message to the assistant first goes to a router, a small model (`--router-model`, Haiku by default) that returns a structured decision: answer itself, route to one specialist, split across up to three, or propose a new agent. The decision is validated against the list of agents; a route below 0.5 confidence, or any router failure, goes to the assistant instead. Specialist replies start with `[career]` and so on. Follow-up messages keep going to the same agent. Each decision, its confidence and its cost are saved in the `routing_log` table.
+
+- **Choose directly:** `/career improve my CV` skips the router. `--no-routing` turns it off.
+- **Cost:** about 1,100 tokens in, 120 out and 3 seconds per message in a 10-message check with Haiku, on top of the answer itself.
+- **Permissions:** each agent's `agent.json` can list the tools it may use. The research agent, for example, cannot set timers.
+- **Add an agent by hand:** copy `agents/_template/`, fill in `agent.json` and `instructions.md`, and restart.
+- **Not yet:** a "spawn" decision is logged but nothing is created; that comes with the approval flow. Routing accuracy has not been measured yet.
 
 ### Memory
 
@@ -163,7 +182,7 @@ The full table with per-seed numbers and every answer is in `evals/reports/`.
 | 1. Core loop | inbox, outbox, worker, Telegram, sessions | done |
 | 2. Always on | tools, scheduler, cron, priority, batching | done |
 | 3. Memory and research agent | agent memory, nightly dreaming, daily digest | done; see the [memory benchmark](#memory-benchmark) |
-| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | planned |
+| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | router and agents built; spawner, memory broker and routing eval next |
 | 5. Safety | approvals, secrets, Docker isolation, red-team suite | planned |
 | 6. Polish | trace dashboard, cost report, model comparison, write-up | planned |
 

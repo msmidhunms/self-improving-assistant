@@ -28,6 +28,10 @@ def _context() -> ToolContext:
 
 
 def _register(fn) -> None:
+    allowed = os.environ.get("ASSISTANT_TOOLS")
+    if allowed is not None and fn.__name__ not in allowed.split(","):
+        return
+
     @functools.wraps(fn)
     def tool(*args, **kwargs):
         return fn(_context(), *args, **kwargs)

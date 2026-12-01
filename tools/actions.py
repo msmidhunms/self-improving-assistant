@@ -99,7 +99,14 @@ def _model(fn):
     return create_model(fn.__name__, **{p.name: (p.annotation, ...) for p in params})
 
 
-def openai_schemas() -> list[dict]:
+def available(ctx: ToolContext | None = None) -> list:
+    """The tools this run may use."""
+    if ctx is None or ctx.allowed is None:
+        return ACTIONS
+    return [fn for fn in ACTIONS if fn.__name__ in ctx.allowed]
+
+
+def openai_schemas(ctx: ToolContext | None = None) -> list[dict]:
     """The tools in OpenAI function-calling format."""
     return [
         {
@@ -110,15 +117,15 @@ def openai_schemas() -> list[dict]:
                 "parameters": _model(fn).model_json_schema(),
             },
         }
-        for fn in ACTIONS
+        for fn in available(ctx)
     ]
 
 
 def call(ctx: ToolContext, name: str, arguments: str) -> str:
     """Run a tool for a model. Mistakes by the model come back as text it can correct."""
-    fn = next((fn for fn in ACTIONS if fn.__name__ == name), None)
+    fn = next((fn for fn in available(ctx) if fn.__name__ == name), None)
     if fn is None:
-        return f"error: unknown tool {name}"
+        return f"error: {name} is not a tool you can use"
     try:
         args = _model(fn).model_validate_json(arguments or "{}")
         return fn(ctx, **dict(args))

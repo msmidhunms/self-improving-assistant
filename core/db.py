@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from pathlib import Path
 
@@ -160,6 +161,27 @@ def queue_reply(
             " ON CONFLICT (dedupe_key) DO NOTHING",
             (channel, chat_id, text, dedupe_key),
         )
+
+
+def log_route(conn: sqlite3.Connection, event_id: int, row: dict) -> None:
+    with conn:
+        conn.execute(
+            "INSERT INTO routing_log (event_id, decision, proposed, agents, confidence, reason,"
+            " input_tokens, output_tokens, seconds)"
+            " VALUES (:event_id, :decision, :proposed, :agents, :confidence, :reason,"
+            " :input_tokens, :output_tokens, :seconds)",
+            {"event_id": event_id, **row},
+        )
+
+
+def last_agent(conn: sqlite3.Connection, channel: str, chat_id: str) -> str | None:
+    """The specialist that answered this chat most recently, to help route follow-ups."""
+    row = conn.execute(
+        "SELECT r.agents FROM routing_log r JOIN events e ON e.id = r.event_id"
+        " WHERE e.channel = ? AND e.chat_id = ? ORDER BY r.id DESC LIMIT 1",
+        (channel, chat_id),
+    ).fetchone()
+    return json.loads(row["agents"])[0] if row else None
 
 
 def mark_failed(conn: sqlite3.Connection, reply_id: int) -> None:

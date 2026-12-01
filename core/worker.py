@@ -1,29 +1,64 @@
+import json
 import logging
 import sqlite3
+from dataclasses import replace
 
 from channels.base import Channel, Undeliverable
-from core import db
+from core import db, registry
+from core.events import Source
 from core.sessions import Sessions
 from llm.base import LLMBackend
+from orchestrator.router import Router
 
 log = logging.getLogger(__name__)
 
 FAILURE_REPLY = "Sorry, I could not answer that. Please try again."
 
 
-def run_once(conn: sqlite3.Connection, backend: LLMBackend, sessions: Sessions) -> bool:
+def run_once(
+    conn: sqlite3.Connection, backend: LLMBackend, sessions: Sessions, router: Router | None = None
+) -> bool:
     """Process one pending event. Returns False when the inbox is empty."""
     event = db.claim_next(conn)
     if event is None:
         return False
     try:
-        reply = sessions.run(conn, backend, event)
+        replies = _answer(conn, backend, sessions, router, event)
     except Exception:
         log.exception("event %s failed", event.id)
         db.fail(conn, event, [FAILURE_REPLY])
     else:
-        db.complete(conn, event, [reply.text])
+        db.complete(conn, event, replies)
     return True
+
+
+def _answer(conn, backend, sessions, router, event) -> list[str]:
+    """Run the event as the right agent or agents and return the replies."""
+    names = [event.agent]
+    # messages for the assistant go through the router, which may pass them to specialists
+    if router and event.source is Source.USER and event.agent == registry.DEFAULT:
+        decision = router.decide(event.text, db.last_agent(conn, event.channel, event.chat_id))
+        if decision.decision in ("route", "multi"):
+            names = list(decision.agents)
+        db.log_route(
+            conn,
+            event.id,
+            {
+                "decision": decision.decision,
+                "proposed": decision.proposed,
+                "agents": json.dumps(names),
+                "confidence": decision.confidence,
+                "reason": decision.reason,
+                "input_tokens": decision.input_tokens,
+                "output_tokens": decision.output_tokens,
+                "seconds": decision.seconds,
+            },
+        )
+    replies = []
+    for name in names:
+        reply = sessions.run(conn, backend, replace(event, agent=name))
+        replies.append(reply.text if name == event.agent else f"[{name}] {reply.text}")
+    return replies
 
 
 def deliver(conn: sqlite3.Connection, channel: Channel) -> bool:
