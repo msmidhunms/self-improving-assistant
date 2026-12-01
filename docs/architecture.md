@@ -1,19 +1,20 @@
 # Architecture
 
-Phases 0 to 3 are built. The orchestrator, approvals, isolation and evals are still planned, so `/agent` prefixes stand in for routing today.
+Phases 0 to 3 and the router from phase 4 are built. Spawning agents, the memory broker, approvals, isolation and the routing and safety evals are still planned.
 
 ## Flow
 
 ```
  Telegram / console ──> receiver ──> events (inbox) ──────┐
-                        (routes "/research ..."           │ pending messages of
-                         to that agent)                   │ one chat are merged
+                        ("/research ..." picks            │ pending messages of
+                         an agent directly)               │ one chat are merged
                                                           v
- timers ──> scheduler (fires due timers) ───────────> worker ──> session ──> LLM backend
+ timers ──> scheduler (fires due timers) ───────────> worker ─> router ─> session ─> LLM backend
                                                          │          │            │
                                                          │          │            └─> tools: timers,
                                                          │          │                send_message, notes
-                                                         │          └─ agent instructions + memory index
+                                                         │          └─ the chosen agent's instructions
+                                                         │             and memory index
                                                          v
                                                       outbox ──> delivery ──> Telegram / console
 
@@ -33,7 +34,9 @@ One process runs a receiver thread, the worker on the main thread, a delivery th
 | Scheduler | `core/` | turn due timers into events with `source=scheduler`, for the agent that set them |
 | Research digest | `agents/research/` | scan sources, pick items, write the page, queue the summary |
 | LLM layer | `llm/` | one backend interface with an adapter per model |
-| Orchestrator | `orchestrator/` | planned: route, spawn agents, broker memory, keep the registry |
+| Router | `orchestrator/` | pick the agent or agents for a message; validated, with fallbacks |
+| Registry | `core/registry.py` | the agents that exist, from `agents/*/agent.json`, and their usage |
+| Spawner, memory broker | `orchestrator/` | planned |
 | Agents | `agents/` | one workspace each: instructions, memory, skills |
 | Tool server | `tools/` | `send_message`, timers, approvals |
 | Web | `web/` | private pages and the trace dashboard |
@@ -75,6 +78,9 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 
 ## Known gaps
 
+- A `spawn` decision is logged but not acted on.
+- Routing adds a model call to every message sent to the assistant. A `multi` decision runs its agents one after another.
+- Routing accuracy is unmeasured; the labeled set comes next.
 - A retried run is deduplicated only when it repeats a tool call with identical arguments.
 - Scheduled replies are not part of the user's session, so a follow-up like "snooze that" lacks context.
 - A note changed during a session shows in the index only when the next session starts.

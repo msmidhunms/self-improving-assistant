@@ -17,6 +17,7 @@ from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
 from llm.echo import Echo
 from llm.openai_compat import OpenAICompat
+from orchestrator.router import Router
 
 DREAM_HOUR = 3
 BACKENDS = {"echo": Echo, "claude": ClaudeCLI, "openai": OpenAICompat}
@@ -100,6 +101,10 @@ def main() -> None:
     parser.add_argument("--channel", choices=["console", "telegram"], default="console")
     parser.add_argument("--backend", choices=BACKENDS, default="echo")
     parser.add_argument("--dream-every", type=int, default=1, help="days; 0 turns dreaming off")
+    parser.add_argument("--router-model", default="haiku", help="Claude model that routes")
+    parser.add_argument(
+        "--no-routing", action="store_true", help="every message goes to the assistant"
+    )
     parser.add_argument("--digest-hour", type=int, default=7, help="local hour; -1 turns it off")
     args = parser.parse_args()
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
@@ -113,6 +118,11 @@ def main() -> None:
 
     channel = telegram_from_env() if args.channel == "telegram" else Console()
     backend, sessions = BACKENDS[args.backend](), Sessions(memory_root=ROOT / "memory")
+    router = (
+        None
+        if args.no_routing or args.backend == "echo"
+        else Router(ClaudeCLI(args.router_model) if args.backend == "claude" else backend)
+    )
     conn = db.connect("assistant.db")
     db.recover(conn)
     stop = threading.Event()
@@ -126,7 +136,7 @@ def main() -> None:
         while True:
             stopping = stop.is_set()
             # includes events left over from a previous run
-            while worker.run_once(conn, backend, sessions):
+            while worker.run_once(conn, backend, sessions, router):
                 pass
             if stopping:
                 break

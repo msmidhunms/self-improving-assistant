@@ -40,7 +40,7 @@ class OpenAICompat:
         for _ in range(MAX_TOOL_ROUNDS + 1):
             body = {"model": self.model, "messages": messages}
             if tools:
-                body["tools"] = actions.openai_schemas()
+                body["tools"] = actions.openai_schemas(tools)
             data = self._post(body)
             message = data["choices"][0]["message"]
             usage = data.get("usage", {})

@@ -76,6 +76,8 @@ def _mcp_config(tools: ToolContext) -> str:
             "ASSISTANT_AGENT": tools.agent,
         },
     }
+    if tools.allowed is not None:
+        server["env"]["ASSISTANT_TOOLS"] = ",".join(tools.allowed)
     if tools.memory_dir:
         server["env"]["ASSISTANT_MEMORY_DIR"] = tools.memory_dir
     return json.dumps({"mcpServers": {"assistant": server}})
