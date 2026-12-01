@@ -5,10 +5,11 @@ import fcntl
 import logging
 import os
 import sys
+import threading
 
 from channels.console import Console
 from channels.telegram import Telegram
-from core import db, worker
+from core import db, timers, worker
 from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
 from llm.echo import Echo
@@ -32,6 +33,38 @@ def telegram_from_env() -> Telegram:
     return channel
 
 
+def receive_loop(db_path: str, channel, stop: threading.Event) -> None:
+    conn = db.connect(db_path)
+    while not stop.is_set():
+        for event in channel.receive():
+            db.add_event(conn, event)
+
+
+def outbound_loop(db_path: str, channel, stop: threading.Event) -> None:
+    """Fire due timers and send replies, also while a model run is in progress."""
+    conn = db.connect(db_path)
+    while not stop.is_set():
+        timers.fire_due(conn, channel.name)
+        delivered = worker.deliver(conn, channel)
+        stop.wait(0.5 if delivered else 5)
+
+
+def start(loop, channel, stop: threading.Event) -> threading.Thread:
+    def guarded() -> None:
+        try:
+            loop("assistant.db", channel, stop)
+        except EOFError:
+            pass
+        except Exception:
+            logging.exception("%s stopped", loop.__name__)
+        finally:
+            stop.set()  # never keep running with a dead loop
+
+    thread = threading.Thread(target=guarded, daemon=True)
+    thread.start()
+    return thread
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", choices=["console", "telegram"], default="console")
@@ -50,17 +83,25 @@ def main() -> None:
     backend, sessions = BACKENDS[args.backend](), Sessions()
     conn = db.connect("assistant.db")
     db.recover(conn)
+    stop = threading.Event()
+    start(receive_loop, channel, stop)
+    outbound = start(outbound_loop, channel, stop)
     try:
         while True:
-            # work first, so events left over from a previous run are answered
+            stopping = stop.is_set()
+            # includes events left over from a previous run
             while worker.run_once(conn, backend, sessions):
-                worker.deliver(conn, channel)
-            worker.deliver(conn, channel)
-            for event in channel.receive():
-                db.add_event(conn, event)
-    except (EOFError, KeyboardInterrupt):
+                pass
+            if stopping:
+                break
+            stop.wait(0.2)
+        outbound.join()
+        worker.deliver(conn, channel)
+        print()
+    except KeyboardInterrupt:
         print()
     finally:
+        stop.set()
         conn.close()
 
 

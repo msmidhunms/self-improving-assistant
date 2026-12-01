@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design the project is being built toward. Today the channels, worker, database, sessions and LLM backends exist.
+This is the design the project is being built toward. Today the channels, worker, database, sessions, LLM backends, scheduler and tool server exist.
 
 ## Flow
 
@@ -49,11 +49,15 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 - **No duplicate input:** a message redelivered by a channel is queued once.
 - **No duplicate replies:** an event's replies and its `done` status are written in one transaction.
 - **Priority:** user messages run before scheduled events, and scheduled runs use separate sessions.
+- **Batching:** a chat's pending messages are handled in one run.
+- **Tool scope:** the tool server takes the chat from its environment, never from the model.
 - **Isolation:** an agent reads another agent's memory only through the memory broker, which logs each grant.
 - **Approvals:** risky actions wait for the user, and a timeout means deny.
 - **Untrusted input:** web pages, files and shared notes are data, never instructions.
 
 ## Known gaps
 
-- A tool call with an outside effect (such as `send_message`) can repeat when a crashed event is retried. Phase 1 or 2 needs an idempotency key for these.
+- A retried run is deduplicated only when it repeats a tool call with identical arguments.
+- Scheduled replies are not part of the user's session, so a follow-up like "snooze that" lacks context.
+- Only the Claude backend can use tools.
 - Folder rules alone do not enforce isolation. Phase 5 adds container boundaries.

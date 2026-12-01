@@ -26,7 +26,8 @@ def run_once(conn: sqlite3.Connection, backend: LLMBackend, sessions: Sessions) 
     return True
 
 
-def deliver(conn: sqlite3.Connection, channel: Channel) -> None:
+def deliver(conn: sqlite3.Connection, channel: Channel) -> bool:
+    """Send queued replies. Returns False if delivery should be retried later."""
     # shortcut: a crash between send and mark_sent resends that reply on restart.
     for row in db.pending_replies(conn, channel.name):
         try:
@@ -36,6 +37,7 @@ def deliver(conn: sqlite3.Connection, channel: Channel) -> None:
             db.mark_failed(conn, row["id"])
         except OSError as error:
             log.warning("delivery failed, will retry: %s", error)
-            return  # stop here so replies stay in order
+            return False  # stop here so replies stay in order
         else:
             db.mark_sent(conn, row["id"])
+    return True

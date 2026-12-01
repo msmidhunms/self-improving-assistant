@@ -2,7 +2,7 @@
 
 An always-on personal assistant built from an orchestrator and specialist agents. Each agent has its own instructions, memory and tool permissions, and an eval suite measures how well routing, memory and safety work.
 
-> **Status:** early development. The core loop works with console and Telegram channels. Timers, long-term memory and specialist agents are not built yet. Telegram has been tested only against a fake API.
+> **Status:** early development. The core loop, reminders and schedules work with the Claude backend. Long-term memory and specialist agents are not built yet.
 
 ## Goals
 
@@ -66,7 +66,7 @@ Needs [uv](https://docs.astral.sh/uv/) and macOS or Linux.
 ```sh
 uv sync
 uv run python -m core                    # echo chat in the terminal, Ctrl-D to quit
-uv run python -m core --backend claude   # needs a logged-in Claude Code CLI
+uv run python -m core --backend claude   # needs a recent, logged-in Claude Code CLI
 uv run python -m core --backend openai   # any OpenAI-compatible server, Ollama by default
 uv run pytest
 ```
@@ -81,6 +81,17 @@ The `openai` backend reads `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`.
 4. The log shows `ignored a message from chat id N`. Set `TELEGRAM_ALLOWED_CHAT_IDS=N` in `.env` and restart.
 
 Only listed chats are answered. Only text messages are handled.
+
+### Reminders and schedules
+
+With `--backend claude`, ask in plain words: "remind me in 5 minutes", "every morning at 8 send me a quote", "what reminders do I have?", "cancel the morning one".
+
+- Timers fire only while the assistant is running on the channel that created them. A time missed while it was off fires once at the next start.
+- Schedules use the computer's local time zone.
+- Each chat can have 20 active timers. Every firing is a model call.
+- The `openai` and `echo` backends cannot set timers.
+
+Messages that arrive while the assistant is busy are answered together.
 
 ### Sessions
 

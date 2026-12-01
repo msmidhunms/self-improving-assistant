@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS events (
     status      TEXT NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'processing', 'done', 'failed')),
     attempts    INTEGER NOT NULL DEFAULT 0,
+    batch_id    INTEGER,  -- id of the first event of the run that handled this one
     created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (channel, chat_id, external_id)
 );
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS outbox (
     channel    TEXT NOT NULL,
     chat_id    TEXT NOT NULL,
     text       TEXT NOT NULL,
+    dedupe_key TEXT,  -- stops a retried run from repeating a tool call
     status     TEXT NOT NULL DEFAULT 'pending'
                CHECK (status IN ('pending', 'processing', 'done', 'failed')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -33,6 +35,7 @@ CREATE TABLE IF NOT EXISTS timers (
     text       TEXT NOT NULL,
     channel    TEXT NOT NULL,
     chat_id    TEXT NOT NULL,
+    dedupe_key TEXT,
     status     TEXT NOT NULL DEFAULT 'pending'
                CHECK (status IN ('pending', 'processing', 'done', 'failed')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP

@@ -5,7 +5,10 @@ description = "An always-on personal assistant that improves over time."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "croniter>=7.0.0",
+    "mcp>=2.3.0",
+]
 
 [tool.ruff]
 line-length = 100

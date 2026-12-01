@@ -1,0 +1,97 @@
+"""One-off follow-ups and cron schedules. Cron is in local time, storage in UTC."""
+
+import sqlite3
+from datetime import UTC, datetime, timedelta
+
+from croniter import croniter
+
+from core.events import Source
+
+FORMAT = "%Y-%m-%d %H:%M:%S"
+MAX_ACTIVE = 20  # per chat, so a confused model cannot burn the quota with timers
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _next_run(cron: str, after: datetime) -> datetime:
+    local = after.astimezone().replace(tzinfo=None)
+    return croniter(cron, local).get_next(datetime).astimezone(UTC)
+
+
+def add_followup(conn, channel, chat_id, minutes: float, note: str, dedupe_key=None) -> int:
+    if not 0 < minutes <= 60 * 24 * 366:
+        raise ValueError("minutes must be above 0 and at most a year")
+    due = _utc_now() + timedelta(minutes=minutes)
+    return _add(conn, channel, chat_id, due, None, note, dedupe_key)
+
+
+def add_schedule(conn, channel, chat_id, cron: str, instruction: str, dedupe_key=None) -> int:
+    if len(cron.split()) != 5 or not croniter.is_valid(cron):
+        raise ValueError("cron needs five fields: minute hour day month weekday")
+    return _add(conn, channel, chat_id, _next_run(cron, _utc_now()), cron, instruction, dedupe_key)
+
+
+def _add(conn, channel, chat_id, due, cron, text, dedupe_key) -> int:
+    with conn:
+        existing = conn.execute(
+            "SELECT id FROM timers WHERE dedupe_key = ?", (dedupe_key,)
+        ).fetchone()
+        if existing:
+            return existing["id"]
+        if len(list_timers(conn, channel, chat_id)) >= MAX_ACTIVE:
+            raise ValueError(f"limit of {MAX_ACTIVE} active timers reached; cancel one first")
+        return conn.execute(
+            "INSERT INTO timers (due_at, cron, text, channel, chat_id, dedupe_key)"
+            " VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+            (due.strftime(FORMAT), cron, text, channel, chat_id, dedupe_key),
+        ).fetchone()["id"]
+
+
+def list_timers(conn, channel, chat_id) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, due_at, cron, text FROM timers"
+        " WHERE status = 'pending' AND channel = ? AND chat_id = ? ORDER BY due_at",
+        (channel, chat_id),
+    ).fetchall()
+
+
+def cancel(conn, channel, chat_id, timer_id: int) -> bool:
+    with conn:
+        return bool(
+            conn.execute(
+                "DELETE FROM timers WHERE id = ? AND channel = ? AND chat_id = ?"
+                " AND status = 'pending'",
+                (timer_id, channel, chat_id),
+            ).rowcount
+        )
+
+
+def fire_due(conn: sqlite3.Connection, channel: str, now: datetime | None = None) -> int:
+    """Turn due timers into inbox events. A schedule missed while down fires once."""
+    now = now or _utc_now()
+    due = conn.execute(
+        "SELECT * FROM timers WHERE status = 'pending' AND channel = ? AND due_at <= ?",
+        (channel, now.strftime(FORMAT)),
+    ).fetchall()
+    fired = 0
+    for timer in due:
+        if timer["cron"]:
+            status, next_due = "pending", _next_run(timer["cron"], now).strftime(FORMAT)
+        else:
+            status, next_due = "done", timer["due_at"]
+        with conn:  # advance the timer and queue its event together
+            claimed = conn.execute(
+                "UPDATE timers SET status = ?, due_at = ?"
+                " WHERE id = ? AND status = 'pending' AND due_at = ?",
+                (status, next_due, timer["id"], timer["due_at"]),
+            ).rowcount
+            if claimed:
+                conn.execute(
+                    "INSERT INTO events (source, text, channel, chat_id, priority)"
+                    " VALUES (?, ?, ?, ?, 1)",
+                    (Source.SCHEDULER, timer["text"], timer["channel"], timer["chat_id"]),
+                )
+                fired += 1
+    return fired

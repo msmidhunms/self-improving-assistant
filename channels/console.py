@@ -10,4 +10,5 @@ class Console:
         return [Event(Source.USER, text, self.name, "local")] if text else []
 
     def send(self, chat_id: str, text: str) -> None:
-        print(text)
+        # replies arrive while input() waits, so redraw the prompt after them
+        print(f"\r{text}\n> ", end="", flush=True)

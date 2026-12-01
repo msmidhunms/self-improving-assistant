@@ -1,23 +1,42 @@
 import json
 import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
 
-from llm.base import Reply
+from llm.base import Reply, ToolContext
+
+ROOT = str(Path(__file__).parents[1])
 
 SYSTEM_PROMPT = "You are a concise, helpful personal assistant."
 
 
 class ClaudeCLI:
-    """Runs `claude -p` with the user's existing login, with no tools."""
+    """Runs `claude -p` with the user's existing login. Only the assistant's own tools."""
 
     def __init__(self, model: str = "sonnet", timeout: float = 300):
         self.model = model
         self.timeout = timeout
 
-    def run(self, prompt: str, session_id: str | None = None) -> Reply:
-        # --safe-mode and no tools: user plugins, hooks and files stay out of the assistant
+    def run(
+        self, prompt: str, session_id: str | None = None, tools: ToolContext | None = None
+    ) -> Reply:
+        # --restricted and no built-in tools: user settings, plugins, hooks and files stay out.
+        # Not --safe-mode, which also blocks the assistant's own MCP server.
         command = ["claude", "-p", "--output-format", "json", "--model", self.model]
-        command += ["--safe-mode", "--strict-mcp-config", "--tools", ""]
+        command += [
+            "--restricted",
+            "--strict-mcp-config",
+            "--disable-slash-commands",
+            "--tools",
+            "",
+        ]
         command += ["--system-prompt", SYSTEM_PROMPT]
+        if tools:
+            command += ["--mcp-config", _mcp_config(tools), "--allowedTools", "mcp__assistant"]
+            # in the prompt, because a resumed session keeps its first system prompt
+            now = datetime.now().astimezone().strftime("%A %Y-%m-%d %H:%M %Z")
+            prompt = f"[Current local time: {now}]\n{prompt}"
         if session_id:
             command += ["--resume", session_id]
         # the prompt goes through stdin so message text is never parsed as a flag
@@ -41,3 +60,18 @@ class ClaudeCLI:
             + usage.get("cache_read_input_tokens", 0),
             output_tokens=usage["output_tokens"],
         )
+
+
+def _mcp_config(tools: ToolContext) -> str:
+    server = {
+        "command": sys.executable,
+        "args": ["-m", "tools.server"],
+        "env": {
+            "PYTHONPATH": ROOT,
+            "ASSISTANT_DB": tools.db_path,
+            "ASSISTANT_CHANNEL": tools.channel,
+            "ASSISTANT_CHAT_ID": tools.chat_id,
+            "ASSISTANT_EVENT_ID": str(tools.event_id),
+        },
+    }
+    return json.dumps({"mcpServers": {"assistant": server}})

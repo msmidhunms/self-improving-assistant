@@ -29,8 +29,8 @@ def test_user_messages_are_claimed_before_scheduled_ones(conn):
     db.add_event(conn, message("timer", Source.SCHEDULER))
     db.add_event(conn, message("first"))
     db.add_event(conn, message("second"))
-    claimed = [db.claim_next(conn).text for _ in range(3)]
-    assert claimed == ["first", "second", "timer"]
+    claimed = [db.claim_next(conn).text for _ in range(2)]
+    assert claimed == ["first\nsecond", "timer"]
     assert db.claim_next(conn) is None
 
 

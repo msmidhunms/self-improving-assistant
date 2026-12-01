@@ -19,7 +19,8 @@ class OpenAICompat:
         # shortcut: histories stay in memory until restart; evict them if this runs for weeks.
         self._histories: dict[str, list[dict]] = {}
 
-    def run(self, prompt: str, session_id: str | None = None) -> Reply:
+    def run(self, prompt: str, session_id: str | None = None, tools=None) -> Reply:
+        # shortcut: `tools` is ignored, so no timers here; add a tool-call loop when needed.
         session_id = session_id or uuid.uuid4().hex
         history = self._histories.get(session_id, [{"role": "system", "content": SYSTEM_PROMPT}])
         messages = [*history, {"role": "user", "content": prompt}]

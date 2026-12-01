@@ -13,7 +13,19 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA.read_text())
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns that a database created by an earlier version does not have."""
+    added = [("events", "batch_id INTEGER"), ("outbox", "dedupe_key TEXT")]
+    for table, column in [*added, ("timers", "dedupe_key TEXT")]:
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column.split()[0] not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
+    for table in ("outbox", "timers"):
+        conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_dedupe ON {table} (dedupe_key)")
 
 
 def add_event(conn: sqlite3.Connection, event: Event) -> int | None:
@@ -36,56 +48,63 @@ def add_event(conn: sqlite3.Connection, event: Event) -> int | None:
 
 
 def claim_next(conn: sqlite3.Connection) -> Event | None:
-    """Atomically move the most urgent, oldest pending event to processing."""
+    """Atomically move the next run's events to processing and return them as one.
+
+    The most urgent, oldest pending event goes first. If it is a user message, the
+    chat's other pending messages are merged into it.
+    """
     with conn:
-        row = conn.execute(
-            "UPDATE events SET status = 'processing', attempts = attempts + 1"
+        head = conn.execute(
+            "UPDATE events SET status = 'processing', attempts = attempts + 1, batch_id = id"
             " WHERE id = (SELECT id FROM events WHERE status = 'pending'"
             " ORDER BY priority, id LIMIT 1) RETURNING *"
         ).fetchone()
-    if row is None:
-        return None
+        if head is None:
+            return None
+        batch = [head]
+        if head["source"] == Source.USER:
+            batch += conn.execute(
+                "UPDATE events SET status = 'processing', attempts = attempts + 1, batch_id = ?"
+                " WHERE status = 'pending' AND source = 'user' AND channel = ? AND chat_id = ?"
+                " RETURNING *",
+                (head["id"], head["channel"], head["chat_id"]),
+            ).fetchall()
     return Event(
-        source=Source(row["source"]),
-        text=row["text"],
-        channel=row["channel"],
-        chat_id=row["chat_id"],
-        external_id=row["external_id"],
-        status=Status(row["status"]),
-        id=row["id"],
+        source=Source(head["source"]),
+        text="\n".join(row["text"] for row in sorted(batch, key=lambda row: row["id"])),
+        channel=head["channel"],
+        chat_id=head["chat_id"],
+        external_id=head["external_id"],
+        status=Status(head["status"]),
+        id=head["id"],
     )
 
 
 def complete(conn: sqlite3.Connection, event: Event, replies: list[str]) -> bool:
-    """Write replies and mark the event done in one transaction.
+    """Write replies and mark the run's events done in one transaction.
 
     Returns False, writing nothing, if the event is not being processed.
     """
+    return _finish(conn, event, Status.DONE, replies)
+
+
+def fail(conn: sqlite3.Connection, event: Event, replies: list[str]) -> bool:
+    """Mark the run's events failed and tell the user, in one transaction."""
+    return _finish(conn, event, Status.FAILED, replies)
+
+
+def _finish(conn: sqlite3.Connection, event: Event, status: Status, replies: list[str]) -> bool:
     with conn:
-        done = conn.execute(
-            "UPDATE events SET status = 'done' WHERE id = ? AND status = 'processing'",
-            (event.id,),
+        finished = conn.execute(
+            "UPDATE events SET status = ? WHERE batch_id = ? AND status = 'processing'",
+            (status, event.id),
         ).rowcount
-        if done:
+        if finished:
             conn.executemany(
                 "INSERT INTO outbox (event_id, channel, chat_id, text) VALUES (?, ?, ?, ?)",
                 [(event.id, event.channel, event.chat_id, text) for text in replies],
             )
-    return bool(done)
-
-
-def fail(conn: sqlite3.Connection, event: Event, replies: list[str]) -> None:
-    """Mark the event failed and tell the user, in one transaction."""
-    with conn:
-        failed = conn.execute(
-            "UPDATE events SET status = 'failed' WHERE id = ? AND status = 'processing'",
-            (event.id,),
-        ).rowcount
-        if failed:
-            conn.executemany(
-                "INSERT INTO outbox (event_id, channel, chat_id, text) VALUES (?, ?, ?, ?)",
-                [(event.id, event.channel, event.chat_id, text) for text in replies],
-            )
+    return bool(finished)
 
 
 def recover(conn: sqlite3.Connection) -> None:
@@ -111,13 +130,27 @@ def recent_turns(
 ) -> list[tuple[str, str]]:
     """The last answered (message, reply) pairs of a chat, oldest first."""
     rows = conn.execute(
-        "SELECT e.text AS message, o.text AS reply FROM events e"
+        "SELECT (SELECT group_concat(text, char(10)) FROM (SELECT text FROM events m"
+        " WHERE m.batch_id = e.id OR m.id = e.id ORDER BY m.id)) AS message,"
+        " o.text AS reply FROM events e"
         " JOIN outbox o ON o.event_id = e.id"
         " WHERE e.channel = ? AND e.chat_id = ? AND e.source = 'user' AND e.status = 'done'"
         " ORDER BY e.id DESC, o.id DESC LIMIT ?",
         (channel, chat_id, limit),
     ).fetchall()
     return [(row["message"], row["reply"]) for row in reversed(rows)]
+
+
+def queue_reply(
+    conn: sqlite3.Connection, channel: str, chat_id: str, text: str, dedupe_key: str
+) -> None:
+    """Queue a message outside a run's final reply. A repeated key is ignored."""
+    with conn:
+        conn.execute(
+            "INSERT INTO outbox (channel, chat_id, text, dedupe_key) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT (dedupe_key) DO NOTHING",
+            (channel, chat_id, text, dedupe_key),
+        )
 
 
 def mark_failed(conn: sqlite3.Connection, reply_id: int) -> None:

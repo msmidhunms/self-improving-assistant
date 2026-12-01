@@ -10,7 +10,7 @@ class Spy:
     def __init__(self):
         self.calls = []
 
-    def run(self, prompt, session_id=None):
+    def run(self, prompt, session_id=None, tools=None):
         self.calls.append((prompt, session_id))
         return Reply(f"reply {len(self.calls)}", session_id or f"s{len(self.calls)}", 0, 0)
 
@@ -55,5 +55,6 @@ def test_restart_carries_over_recent_turns_of_that_chat_only(conn):
 def test_scheduled_events_do_not_touch_the_user_session(conn):
     spy, sessions = Spy(), Sessions()
     say(conn, spy, sessions, "hello")
-    assert say(conn, spy, sessions, "digest", source=Source.SCHEDULER) == ("digest", None)
+    prompt, session_id = say(conn, spy, sessions, "digest", source=Source.SCHEDULER)
+    assert prompt.endswith("Timer: digest") and session_id is None
     assert say(conn, spy, sessions, "more") == ("more", "s1")
