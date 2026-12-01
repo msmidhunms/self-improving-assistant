@@ -35,6 +35,10 @@ All input becomes a row in `events`, so there is one path to test, replay and re
 | `LLMBackend` | takes a prompt and session, returns a reply and token usage |
 | `Channel` | receives messages and sends replies |
 
+## Memory
+
+An agent's role is `agents/<name>/instructions.md`. Its memory is `memory/<name>/index.md` plus `notes/*.md`, outside git. The index goes into the system prompt when a session starts, and the agent reads and writes notes through tools that only reach its own folder. Notes are treated as data, never as instructions.
+
 ## State
 
 SQLite holds `events`, `outbox` and `timers`. Memory is plain files under each agent's folder.
@@ -59,5 +63,6 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 
 - A retried run is deduplicated only when it repeats a tool call with identical arguments.
 - Scheduled replies are not part of the user's session, so a follow-up like "snooze that" lacks context.
+- A note changed during a session shows in the index only when the next session starts.
 - The open-weights backend's tool loop has been tested only against a fake server.
 - Folder rules alone do not enforce isolation. Phase 5 adds container boundaries.

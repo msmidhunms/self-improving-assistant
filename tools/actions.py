@@ -11,6 +11,7 @@ import json
 from pydantic import create_model
 
 from core import db, timers
+from core.memory import Memory
 from llm.base import ToolContext
 
 
@@ -56,7 +57,40 @@ def cancel_timer(ctx: ToolContext, timer_id: int) -> str:
     return "cancelled" if found else "no such active timer"
 
 
-ACTIONS = [send_message, set_followup, create_schedule, list_timers, cancel_timer]
+def _memory(ctx: ToolContext) -> Memory:
+    if not ctx.memory_dir:
+        raise ValueError("this run has no memory")
+    return Memory(ctx.memory_dir)
+
+
+def read_note(ctx: ToolContext, name: str) -> str:
+    """Read one of your notes by name, as listed in your index."""
+    return _memory(ctx).read(name)
+
+
+def write_note(ctx: ToolContext, name: str, content: str, summary: str) -> str:
+    """Create or replace a note. `name` is lowercase words joined by hyphens; `summary` is
+    one line for your index. Replacing overwrites, so include everything you want to keep."""
+    _memory(ctx).write(name, content, summary)
+    return "saved"
+
+
+def delete_note(ctx: ToolContext, name: str) -> str:
+    """Delete a note that is wrong or no longer needed."""
+    _memory(ctx).delete(name)
+    return "deleted"
+
+
+ACTIONS = [
+    send_message,
+    set_followup,
+    create_schedule,
+    list_timers,
+    cancel_timer,
+    read_note,
+    write_note,
+    delete_note,
+]
 
 
 def _model(fn):

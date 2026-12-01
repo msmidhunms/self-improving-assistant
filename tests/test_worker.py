@@ -21,7 +21,7 @@ class Recorder:
 
 
 class Broken:
-    def run(self, prompt, session_id=None, tools=None):
+    def run(self, prompt, session_id=None, tools=None, system=None):
         raise RuntimeError("model down")
 
 

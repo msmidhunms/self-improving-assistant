@@ -31,7 +31,7 @@ Every message, timer and command becomes a row in the inbox. The worker picks it
 | `core/` | inbox, outbox, worker, scheduler, database |
 | `llm/` | backend interface and adapters (Claude, one open-weights model) |
 | `orchestrator/` | router, spawner, memory broker, agent registry |
-| `agents/` | `_template/` plus the research, career and learning agents |
+| `agents/` | one folder per agent with its `instructions.md`; `_template/` for new ones |
 | `channels/` | Telegram and console channels |
 | `tools/` | MCP server: timers, `send_message`, approvals |
 | `web/` | private pages and the trace dashboard |
@@ -92,6 +92,12 @@ With `--backend claude`, ask in plain words: "remind me in 5 minutes", "every mo
 - The `openai` backend needs a model that supports tool calling (for Ollama, one with the "tools" tag). It has been tested only against a fake server. The `echo` backend cannot set timers.
 
 Messages that arrive while the assistant is busy are answered together.
+
+### Memory
+
+Each agent has an `instructions.md` in `agents/<name>/` (the role, tracked in git) and its own notes in `memory/<name>/` (personal, git-ignored): an `index.md` that is loaded at the start of every session, and `notes/*.md` that the agent reads on demand. The agent saves what is worth keeping with its note tools, so "remember that I live in Kochi" works across sessions and restarts. Back up `memory/` yourself.
+
+Notes are capped at 8000 characters and 200 per agent. `--agent NAME` picks the folder; the default is `assistant`.
 
 ### Sessions
 

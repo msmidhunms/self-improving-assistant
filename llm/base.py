@@ -11,6 +11,7 @@ class ToolContext:
     channel: str
     chat_id: str
     event_id: int
+    memory_dir: str | None = None
 
 
 def stamp_time(prompt: str) -> str:
@@ -30,10 +31,15 @@ class Reply:
 
 class LLMBackend(Protocol):
     def run(
-        self, prompt: str, session_id: str | None = None, tools: ToolContext | None = None
+        self,
+        prompt: str,
+        session_id: str | None = None,
+        tools: ToolContext | None = None,
+        system: str | None = None,
     ) -> Reply:
         """Run one turn. A `session_id` of None starts a new session.
 
+        `system` is the agent's instructions; it takes effect when a session starts.
         Backends without tool support ignore `tools`.
         """
         ...

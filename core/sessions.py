@@ -3,6 +3,7 @@ import time
 
 from core import db
 from core.events import Event, Source
+from core.memory import ROOT, Memory, system_prompt
 from llm.base import LLMBackend, Reply, ToolContext
 
 WINDOW_SECONDS = 30 * 60
@@ -19,17 +20,27 @@ class Sessions:
     that is given the last few turns from the database.
     """
 
-    def __init__(self, window: float = WINDOW_SECONDS, clock=time.monotonic):
+    def __init__(
+        self,
+        window: float = WINDOW_SECONDS,
+        clock=time.monotonic,
+        agent: str | None = None,
+        memory_root=ROOT / "memory",
+    ):
+        self.agent = agent
+        self.memory = Memory(memory_root / agent) if agent else None
         self.window = window
         self.clock = clock
         self._chats: dict[tuple[str, str], tuple[str, float]] = {}
 
     def run(self, conn: sqlite3.Connection, backend: LLMBackend, event: Event) -> Reply:
         db_path = conn.execute("PRAGMA database_list").fetchone()["file"]
-        tools = ToolContext(db_path, event.channel, event.chat_id, event.id)
+        memory_dir = str(self.memory.directory) if self.memory else None
+        tools = ToolContext(db_path, event.channel, event.chat_id, event.id, memory_dir)
+        system = system_prompt(self.agent, self.memory) if self.memory else None
         # scheduled runs never share the user's conversation
         if event.source is not Source.USER:
-            return backend.run(SCHEDULED_PROMPT + event.text, tools=tools)
+            return backend.run(SCHEDULED_PROMPT + event.text, tools=tools, system=system)
         key = (event.channel, event.chat_id)
         session_id, last_used = self._chats.get(key, (None, 0.0))
         prompt = event.text
@@ -38,7 +49,7 @@ class Sessions:
         elif self.clock() - last_used > self.window:
             session_id = None
         try:
-            reply = backend.run(prompt, session_id, tools)
+            reply = backend.run(prompt, session_id, tools, system)
         except Exception:
             # the session may be the broken part, so rebuild it from history next time
             self._chats.pop(key, None)

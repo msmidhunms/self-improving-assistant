@@ -25,10 +25,16 @@ class OpenAICompat:
         self._histories: dict[str, list[dict]] = {}
 
     def run(
-        self, prompt: str, session_id: str | None = None, tools: ToolContext | None = None
+        self,
+        prompt: str,
+        session_id: str | None = None,
+        tools: ToolContext | None = None,
+        system: str | None = None,
     ) -> Reply:
         session_id = session_id or uuid.uuid4().hex
-        history = self._histories.get(session_id, [{"role": "system", "content": SYSTEM_PROMPT}])
+        history = self._histories.get(
+            session_id, [{"role": "system", "content": system or SYSTEM_PROMPT}]
+        )
         messages = [*history, {"role": "user", "content": stamp_time(prompt) if tools else prompt}]
         input_tokens = output_tokens = 0
         for _ in range(MAX_TOOL_ROUNDS + 1):
