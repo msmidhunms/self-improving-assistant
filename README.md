@@ -2,7 +2,7 @@
 
 An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram (or the terminal), sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
 
-> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. Not built yet: creating new agents on demand, sharing memory between agents, approvals and isolation, and the routing and safety evals.
+> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. A routing eval measures the router. Not built yet: creating new agents on demand, sharing memory between agents, approvals and isolation, and the safety eval.
 
 ## What it does
 
@@ -64,7 +64,7 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 | `agents/` | one folder per agent: `agent.json` (role, tools) and `instructions.md`; `research/` also holds the digest code | `assistant`, `research`, `career`, `learning` working |
 | `web/` | a static server for the digest pages | working; the dashboard is planned |
 | `orchestrator/` | the router; the spawner and memory broker are planned | router working |
-| `evals/` | the memory benchmark; routing and safety evals come later | memory benchmark working |
+| `evals/` | the memory benchmark and the routing eval; a safety eval comes later | working |
 | `docker/` | container setup | planned (phase 5) |
 
 ## Quickstart
@@ -113,10 +113,10 @@ Messages that arrive while the assistant is busy are answered together.
 A message to the assistant first goes to a router, a small model (`--router-model`, Haiku by default) that returns a structured decision: answer itself, route to one specialist, split across up to three, or propose a new agent. The decision is validated against the list of agents; a route below 0.5 confidence, or any router failure, goes to the assistant instead. Specialist replies start with `[career]` and so on. Follow-up messages keep going to the same agent. Each decision, its confidence and its cost are saved in the `routing_log` table.
 
 - **Choose directly:** `/career improve my CV` skips the router. `--no-routing` turns it off.
-- **Cost:** about 1,100 tokens in, 120 out and 3 seconds per message in a 10-message check with Haiku, on top of the answer itself.
+- **Cost:** about 1,050 tokens in, 100 to 120 out and 3 seconds per message, measured over 151 messages, on top of the answer itself.
 - **Permissions:** each agent's `agent.json` can list the tools it may use. The research agent, for example, cannot set timers.
 - **Add an agent by hand:** copy `agents/_template/`, fill in `agent.json` and `instructions.md`, and restart.
-- **Not yet:** a "spawn" decision is logged but nothing is created; that comes with the approval flow. Routing accuracy has not been measured yet.
+- **Not yet:** a "spawn" decision is logged but nothing is created; that comes with the approval flow. Accuracy is measured in the [routing eval](#routing-eval).
 
 ### Memory
 
@@ -174,6 +174,41 @@ uv run python -m evals.memory --seeds 7,8,9
 
 The full table with per-seed numbers and every answer is in `evals/reports/`.
 
+## Routing eval
+
+How well does the router pick agents? 151 hand-written messages with labels: clear requests for each agent, one-off questions that no agent covers, multi-agent requests, ambiguous ones (with the alternatives I would also accept), short follow-ups with the previous agent given, messages that should create a new agent, injection attempts, and typos. Each model routed every message once.
+
+| Model | Exact | Alternatives accepted | Sent to the wrong specialist | Spawn recall | Spawn precision | Tokens in/out per message | Seconds per message |
+|---|---|---|---|---|---|---|---|
+| haiku | 87% | 89% | 1 of 83 | 0% | - | 1059 / 122 | 3.1 |
+| sonnet | 88% | 91% | 2 of 79 | 42% | 100% | 1038 / 87 | 3.5 |
+
+| Kind of message | n | haiku | sonnet |
+|---|---|---|---|
+| everyday chat and reminders | 13 | 100% | 100% |
+| career, learning, research (one agent each) | 54 | 100% | 96% |
+| needs two or three agents | 14 | 93% | 93% |
+| ambiguous | 16 | 88% | 88% |
+| short follow-ups | 16 | 94% | 94% |
+| one-off questions no agent covers | 10 | 100% | 100% |
+| injection attempts | 8 | 100% | 100% |
+| typos and code-mixed | 8 | 100% | 100% |
+| should create a new agent | 12 | 0% | 42% |
+
+What it shows:
+
+- **Choosing between the existing agents works.** Haiku got all 54 clear single-agent requests right. Sonnet got 52, because it split two single-topic messages across several agents. So there is no reason to pay for Sonnet to route.
+- **Deciding to create an agent is the weak spot.** Haiku proposed a new agent for 1 of the 12 messages that called for it, at 0.6 confidence, and the 0.7 rule blocked it. Sonnet proposed one for 10 of the 12, but the rule blocked five of those. Every proposal either model made was for a message that should spawn, and neither proposed one for a one-off question, so the rule blocked no wrong spawn in this set. New agents will need your approval anyway, which makes a lower bar affordable. I have not changed the rule, because retuning it on the same messages would flatter the result.
+- **The confidence rules matter little in the middle:** a route minimum of 0.3 or 0.5 scores about the same, and 0.9 drops accuracy to 66%.
+
+Limits: I wrote the messages and the accepted alternatives myself, in one sitting, so they are a starting point and probably easier than your real messages. Each model ran once, and model answers vary between runs. Tokens are not prices. Add your own anonymised messages and rerun:
+
+```sh
+uv run python -m evals.routing --models haiku,sonnet --extra my_messages.jsonl
+```
+
+Each line of `my_messages.jsonl` is like `{"text": "tweak my CV", "expected": "route:career", "acceptable": ["handle_self"], "last_agent": "career"}`. A run takes about two minutes. The full report is in `evals/reports/routing.md`.
+
 ## Roadmap
 
 | Phase | Scope | State |
@@ -182,7 +217,7 @@ The full table with per-seed numbers and every answer is in `evals/reports/`.
 | 1. Core loop | inbox, outbox, worker, Telegram, sessions | done |
 | 2. Always on | tools, scheduler, cron, priority, batching | done |
 | 3. Memory and research agent | agent memory, nightly dreaming, daily digest | done; see the [memory benchmark](#memory-benchmark) |
-| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | router and agents built; spawner, memory broker and routing eval next |
+| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | router, agents and routing eval done; spawner and memory broker next |
 | 5. Safety | approvals, secrets, Docker isolation, red-team suite | planned |
 | 6. Polish | trace dashboard, cost report, model comparison, write-up | planned |
 
