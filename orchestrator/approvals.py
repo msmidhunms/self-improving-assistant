@@ -15,6 +15,7 @@ from core.timers import FORMAT
 from orchestrator import broker, spawner
 
 TIMEOUT_MINUTES = 30
+MAX_WAITING = 3  # requests open for one chat at a time
 COOLDOWN_DAYS = 30  # a denied or ignored name is not proposed again for this long
 COMMAND = re.compile(r"/(approve|deny)(?:\s+(\d+))?\s*", re.IGNORECASE)
 
@@ -157,6 +158,13 @@ def _open(conn, kind: str, payload: dict, channel: str, chat_id: str, now=None):
     ).fetchone()
     if waiting:
         return waiting, False
+    open_now = conn.execute(
+        "SELECT COUNT(*) FROM approvals WHERE status = 'pending' AND channel = ? AND chat_id = ?"
+        " AND expires_at > ?",
+        (channel, chat_id, _stamp(now)),
+    ).fetchone()[0]
+    if open_now >= MAX_WAITING:
+        raise ValueError(f"{open_now} requests are already waiting for the user; try again after")
     with conn:
         row = conn.execute(
             "INSERT INTO approvals (kind, payload, channel, chat_id, expires_at)"

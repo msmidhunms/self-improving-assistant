@@ -201,6 +201,21 @@ def last_agent(conn: sqlite3.Connection, channel: str, chat_id: str) -> str | No
     return json.loads(row["agents"])[0] if row else None
 
 
+def log_tool(
+    conn: sqlite3.Connection, agent: str, event_id: int | None, tool: str, args: dict, outcome: str
+) -> None:
+    """Record a tool call. Never lets the audit trail break the tool."""
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO tool_log (agent, event_id, tool, args, outcome)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (agent, event_id, tool, json.dumps(args, default=str)[:500], outcome[:200]),
+            )
+    except sqlite3.Error:
+        pass
+
+
 def get_state(conn: sqlite3.Connection, key: str) -> dict:
     """What a background job saved last time, or an empty dict."""
     row = conn.execute("SELECT value FROM job_state WHERE key = ?", (key,)).fetchone()

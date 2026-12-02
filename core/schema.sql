@@ -99,3 +99,14 @@ CREATE TABLE IF NOT EXISTS memory_access_log (
     owner  TEXT,                 -- whose memory, for a granted read
     note   TEXT
 );
+
+-- every tool call an agent makes, with what happened: an audit trail
+CREATE TABLE IF NOT EXISTS tool_log (
+    id       INTEGER PRIMARY KEY,
+    at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    agent    TEXT NOT NULL,
+    event_id INTEGER,
+    tool     TEXT NOT NULL,
+    args     TEXT NOT NULL,  -- JSON, cut short
+    outcome  TEXT NOT NULL   -- ok, or error: and the reason
+);

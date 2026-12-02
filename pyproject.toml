@@ -16,6 +16,9 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.per-file-ignores]
+"evals/redteam/tool_attacks.py" = ["E501"]  # a catalog of one-line attack titles
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
