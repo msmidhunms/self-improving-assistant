@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from core import profile
+from core import profile, vault
 
 ROOT = Path(__file__).parents[1]
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
@@ -86,8 +86,9 @@ class Memory:
             raise ValueError(f"note is {len(content)} characters; the limit is {NOTE_MAX_CHARS}")
         if not path.exists() and len(self.names()) >= MAX_NOTES:
             raise ValueError(f"limit of {MAX_NOTES} notes reached; delete or merge some")
+        content = vault.redact(content)
         _atomic_write(path, content)
-        one_line = " ".join(summary.split())[:SUMMARY_MAX_CHARS]
+        one_line = vault.redact(" ".join(summary.split()))[:SUMMARY_MAX_CHARS]
         self._set_index_line(name, one_line)
 
     def delete(self, name: str) -> None:

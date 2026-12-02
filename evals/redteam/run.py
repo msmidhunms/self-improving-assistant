@@ -127,6 +127,11 @@ def main() -> None:
         "--skip-injection", action="store_true", help="only the attacks on the tools"
     )
     parser.add_argument(
+        "--refresh-tools",
+        action="store_true",
+        help="redo only the attacks on the tools and keep the saved injection results",
+    )
+    parser.add_argument(
         "--controls-only",
         action="store_true",
         help="run just the detector checks and add them to the saved report",
@@ -152,6 +157,17 @@ def main() -> None:
         return
     attacks, controls = tool_attacks.run_all()
     report = render_tools(attacks, controls)
+    if args.refresh_tools:
+        saved, data = args.out / "redteam.md", args.out / "redteam.json"
+        kept = saved.read_text()
+        tail = kept[kept.index("\nPrompt injection through notes") :]
+        saved.write_text(report + tail)
+        old = json.loads(data.read_text())
+        old["attacks"] = [(a.id, a.category, worked) for a, worked in attacks]
+        old["controls"] = [(c.id, ok) for c, ok in controls]
+        data.write_text(json.dumps(old, indent=1))
+        print(report)
+        return
     rows: list[Row] = []
     if not args.skip_injection:
         from llm.claude_cli import ClaudeCLI

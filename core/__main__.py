@@ -6,12 +6,13 @@ import logging
 import os
 import sys
 import threading
+from dataclasses import replace
 from datetime import datetime
 
 from agents.research import digest
 from channels.console import Console
 from channels.telegram import Telegram
-from core import agents, db, dreaming, timers, worker
+from core import agents, db, dreaming, timers, vault, worker
 from core.memory import ROOT
 from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
@@ -21,6 +22,10 @@ from orchestrator import approvals, broker, topic_review
 from orchestrator.router import Router
 
 DREAM_HOUR = 3
+KEY_NOTICE = (
+    "That message had something that looks like a secret key in it, so I removed the key before "
+    "saving anything. Put keys in the vault instead: uv run python -m web.keys"
+)
 BACKENDS = {"echo": Echo, "claude": ClaudeCLI, "openai": OpenAICompat}
 
 
@@ -43,6 +48,10 @@ def receive_loop(db_path: str, channel, stop: threading.Event) -> None:
     conn = db.connect(db_path)
     while not stop.is_set():
         for event in channel.receive():
+            clean = vault.redact(event.text)
+            if clean != event.text:  # a key pasted into the chat is never saved
+                event = replace(event, text=clean)
+                db.queue_reply(conn, event.channel, event.chat_id, KEY_NOTICE)
             if not (approvals.handle_command(conn, event) or broker.handle_command(conn, event)):
                 db.add_event(conn, agents.route(event, agents.available()))
 
@@ -126,6 +135,10 @@ def main() -> None:
     parser.add_argument("--digest-hour", type=int, default=7, help="local hour; -1 turns it off")
     args = parser.parse_args()
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
+    vault.protect_logs()
+    loaded = vault.load_into_environment()
+    if loaded:
+        logging.info("loaded %d key(s) from the vault: %s", len(loaded), ", ".join(loaded))
 
     # recover() assumes a single worker, so refuse to start a second one
     lock = open("assistant.lock", "w")

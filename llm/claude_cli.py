@@ -3,6 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from core import vault
 from llm.base import Reply, ToolContext, stamp_time
 
 ROOT = str(Path(__file__).parents[1])
@@ -42,7 +43,12 @@ class ClaudeCLI:
             command += ["--resume", session_id]
         # the prompt goes through stdin so message text is never parsed as a flag
         result = subprocess.run(
-            command, input=prompt, capture_output=True, text=True, timeout=self.timeout
+            command,
+            input=prompt,
+            capture_output=True,
+            text=True,
+            timeout=self.timeout,
+            env=vault.clean_env(),  # no key in the environment of anything the agent can steer
         )
         try:
             data = json.loads(result.stdout)

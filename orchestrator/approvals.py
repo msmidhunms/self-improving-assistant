@@ -9,7 +9,7 @@ import re
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 
-from core import db, profile, registry
+from core import db, profile, registry, vault
 from core.events import Event, Source
 from core.timers import FORMAT
 from orchestrator import broker, spawner
@@ -65,7 +65,11 @@ def propose_spawn(
             return None
         if waiting or recent or full:
             return None
-        payload = {"name": spawn["name"], "role": spawn["role"], "seed": seed or event.text}
+        payload = {
+            "name": spawn["name"],
+            "role": vault.redact(spawn["role"]),
+            "seed": vault.redact(seed or event.text),
+        }
         if why:
             payload["why"] = why
         with conn:
@@ -191,7 +195,7 @@ def request_grant(conn, ctx, memory_root, owner: str, note: str, reason: str) ->
     payload = {"owner": owner, "note": note, "grantee": ctx.agent, "days": broker.GRANT_DAYS}
     row, new = _open(conn, "grant", payload, ctx.channel, ctx.chat_id)
     if new:
-        why = " ".join(reason.split())[:150]
+        why = vault.redact(" ".join(reason.split()))[:150]
         _ask_user(
             conn,
             row,
@@ -204,7 +208,7 @@ def request_grant(conn, ctx, memory_root, owner: str, note: str, reason: str) ->
 
 def request_profile_fact(conn, ctx, memory_root, fact: str) -> str:
     """Add a fact every agent will know. The assistant adds it directly; others must ask."""
-    fact = " ".join(fact.split())
+    fact = vault.redact(" ".join(fact.split()))
     if ctx.agent == registry.DEFAULT:
         added = profile.add(memory_root, fact)
         broker.log_access(conn, ctx.agent, "profile", "write")

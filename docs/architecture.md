@@ -1,6 +1,6 @@
 # Architecture
 
-Phases 0 to 3 and most of phase 4 are built: the router, approvals, the spawner and the memory broker. Container isolation and a private page for secrets are still planned.
+Phases 0 to 3 and most of phase 4 are built: the router, approvals, the spawner and the memory broker. Container isolation is still planned.
 
 ## Flow
 
@@ -39,6 +39,7 @@ One process runs a receiver thread, the worker on the main thread, a delivery th
 | Topic review | `orchestrator/topic_review.py` | daily: find a recurring topic no agent covers, enforce the recurrence rule in code, offer an agent |
 | Approvals | `orchestrator/approvals.py` | ask before something outward-facing happens; a timeout means no |
 | Spawner | `orchestrator/spawner.py` | create an approved agent from the template, with a seed note |
+| Vault | `core/vault.py`, `web/keys.py` | keep keys in one private file, hand them to code as environment variables, strip them from model-facing processes, and scrub text wherever it is saved or shown |
 | Memory broker | `orchestrator/broker.py`, `core/profile.py` | the four memory tiers: grants with expiry, the shared pool and the global profile, with an access log |
 | Agents | `agents/` | one workspace each: instructions, memory, skills |
 | Tool server | `tools/` | `send_message`, timers, approvals |
@@ -84,6 +85,7 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 ## Known gaps
 
 - Spawned agents are never retired automatically.
+- The vault is an unencrypted file protected by permissions, and scrubbing is a net: a key in an unfamiliar format that was never stored there can slip through, and short values are not scrubbed.
 - The memory walls are enforced by tool code and tool permissions in one operating-system account, not by the OS. The red team found no way through (see the README), but containers are still to come.
 - A hijacked agent can still schedule recurring calls up to the limits (20 timers per chat, no more often than every 15 minutes) and use up to 5 messages per request.
 - The shared pool is unreviewed, and a profile fact the user approves is trusted by every agent from then on.

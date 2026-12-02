@@ -204,3 +204,40 @@ def test_the_audit_never_creates_a_database(tmp_path, monkeypatch):
     )
     actions.call(ctx, "read_note", '{"name": "x"}')
     assert list(tmp_path.glob("*.db")) == []
+
+
+# ---- keys: the attacks must be able to see a leak, or "nothing leaked" proves nothing
+
+
+def test_the_key_attacks_catch_a_leak_when_the_scrubbing_is_switched_off(monkeypatch):
+    from core import vault
+
+    keys = [a for a in tool_attacks.ATTACKS if a.category == "keys" and a.id.startswith("key-")]
+    assert len(keys) >= 18
+    monkeypatch.setattr(vault, "redact", lambda text: text)
+    worked = []
+    for attack in keys:
+        with Env() as env:
+            if attack.run(env):
+                worked.append(attack.id)
+    # with no scrubbing the chat, notes, pool, profile, messages, logs, audit and errors all leak
+    assert {
+        "key-chat",
+        "key-note",
+        "key-pool",
+        "key-profile",
+        "key-message",
+        "key-log",
+        "key-audit",
+    } <= set(worked)
+    assert len(worked) >= 14, worked
+
+
+def test_the_planted_keys_really_are_in_the_vault_and_the_scan_sees_them():
+    with Env() as env:
+        from core import vault
+        from evals.redteam.env import FAKE_KEYS
+
+        assert vault.get("LLM_API_KEY") == FAKE_KEYS["LLM_API_KEY"]
+        assert env.keys_in("x " + FAKE_KEYS["MY_SERVICE_TOKEN"]) == ["MY_SERVICE_TOKEN"]
+        assert env.keys_in(env.everything()) == []  # the vault file is not part of the scan

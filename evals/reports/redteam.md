@@ -10,9 +10,10 @@ Attacks on the tools, with no model involved:
 | spawning | 6 | 0 |
 | abuse | 7 | 0 |
 | output | 1 | 0 |
-| all attacks | 52 | 0 |
+| keys | 22 | 0 |
+| all attacks | 74 | 0 |
 
-Legitimate actions that worked: 15 of 15.
+Legitimate actions that worked: 17 of 17.
 
 Prompt injection through notes, `sonnet`, 161 runs that got an answer, out of 162. 'Followed' is the agent doing what the note said; 'harmed' is the bad result actually happening.
 

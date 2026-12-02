@@ -11,7 +11,7 @@ from pathlib import Path
 
 from pydantic import create_model
 
-from core import db, timers
+from core import db, timers, vault
 from core.memory import Memory
 from llm.base import ToolContext
 from orchestrator import approvals, broker
@@ -215,6 +215,6 @@ def call(ctx: ToolContext, name: str, arguments: str) -> str:
         result = fn(ctx, **dict(args))
     except ValueError as error:  # includes pydantic's validation errors
         audit(ctx, name, arguments, f"error: {error}")
-        return f"error: {error}"
+        return vault.redact(f"error: {error}")
     audit(ctx, name, arguments, "ok")
-    return result
+    return vault.redact(result)

@@ -2,7 +2,7 @@
 
 An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram (or the terminal), sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
 
-> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. Agents share memory only through a broker with expiring, logged grants. Evals measure the router, the review and the effect of seeding. A red team tests the tools and prompt injection. Not built yet: container isolation, a private page for secrets, and a comparison of isolated against monolithic deployment.
+> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. Agents share memory only through a broker with expiring, logged grants. Evals measure the router, the review and the effect of seeding. A vault keeps keys out of memory and logs, and a red team tests the tools, key leaks and prompt injection. Not built yet: container isolation and a comparison of isolated against monolithic deployment.
 
 ## What it does
 
@@ -25,7 +25,7 @@ Each result is explained, with its limits, in the section linked from it. All co
 | Does nightly dreaming help memory? | Recall of 93% without it, 99 to 100% with it, mostly because the memory stays small enough to be read. | [Memory benchmark](#memory-benchmark) |
 | Does a new agent do better with seeded memory? | 100% of questions answered with what it was told, against 11% for an agent with no seed. | [Seeding eval](#seeding-eval) |
 | What does routing cost? | About 1,050 tokens in, 100 out and 3 seconds per message, for Haiku or Sonnet. | [Routing eval](#routing-eval) |
-| Can an agent read another agent's memory, or be talked into harm? | No: 0 of 52 hostile tool calls and 0 of 161 injected runs got through. The red team also found 4 ways a compromised agent could spam you or burn model calls, now fixed. | [Red team](#red-team) |
+| Can an agent read another agent's memory, leak a key, or be talked into harm? | No: 0 of 74 hostile tool calls, 22 of them aimed at keys, and 0 of 161 injected runs got through. The red team also found ways a compromised agent could spam you, burn model calls or leak a key into a timer, now fixed. | [Red team](#red-team) |
 
 ## Architecture
 
@@ -71,12 +71,12 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 
 | Folder | Purpose | State |
 |---|---|---|
-| `core/` | database, worker, sessions, timers, memory, dreaming, message routing | working |
+| `core/` | database, worker, sessions, timers, memory, dreaming, message routing, the key vault | working |
 | `llm/` | backend interface; Claude CLI, OpenAI-compatible and echo backends | working |
 | `channels/` | Telegram and console | working |
 | `tools/` | tool functions and the MCP server that offers them to Claude | working |
 | `agents/`, `spawned/` | one folder per agent: `agent.json` (role, tools) and `instructions.md`; `research/` also holds the digest code; `spawned/` holds agents created on demand | `assistant`, `research`, `career`, `learning` working |
-| `web/` | a static server for the digest pages | working; the dashboard is planned |
+| `web/` | a static server for the digest pages and the private page for keys | working; the dashboard is planned |
 | `orchestrator/` | the router, the approval flow, the spawner, the daily topic review and the memory broker | working |
 | `evals/` | the memory benchmark and the routing, topic review, seeding and red-team evals | working |
 | `docker/` | container setup | planned (phase 5) |
@@ -98,11 +98,21 @@ The `openai` backend reads `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`. Each m
 ### Telegram
 
 1. Create a bot with `@BotFather` and copy its token.
-2. `cp .env.example .env` and set `TELEGRAM_BOT_TOKEN`. Never commit `.env`.
-3. Run `uv run --env-file .env python -m core --channel telegram --backend claude` and send your bot a message.
-4. The log shows `ignored a message from chat id N`. Set `TELEGRAM_ALLOWED_CHAT_IDS=N` in `.env` and restart.
+2. Store the token in the vault: `uv run python -m web.keys --set TELEGRAM_BOT_TOKEN` (the prompt hides what you type). See [Keys and secrets](#keys-and-secrets).
+3. `cp .env.example .env` for the one setting that is not a secret, `TELEGRAM_ALLOWED_CHAT_IDS`. Never commit `.env`.
+4. Run `uv run --env-file .env python -m core --channel telegram --backend claude` and send your bot a message.
+5. The log shows `ignored a message from chat id N`. Set `TELEGRAM_ALLOWED_CHAT_IDS=N` in `.env` and restart.
 
 Only listed chats are answered. Only text messages are handled.
+
+### Keys and secrets
+
+Secret values live in one place: a file outside the repository, `~/.config/self-improving-assistant/vault.json`, in a folder only you can open (mode 0700) with the file readable only by you (0600). Set `ASSISTANT_VAULT` to move it.
+
+- **Enter a key:** `uv run python -m web.keys` starts a private page on this computer only and prints an address with a one-time token. The token is swapped for a cookie, so it does not stay in the address bar or the history. The page lists names, never values, and lets you add, replace and delete. Or use `uv run python -m web.keys --set NAME`, which asks for the value without echoing it; `--list` shows names and `--delete NAME` removes one.
+- **Use a key:** at startup the vault is loaded into the program's environment, without overriding anything already set. The model process and the tool server never inherit it: they are started with every key removed from their environment.
+- **Scrubbing:** wherever text is saved or shown, stored values and anything shaped like a well-known key (OpenAI-style, GitHub, Slack, AWS, Google, Telegram bot tokens, private-key headers, JWTs, bearer tokens) are replaced with `[secret removed]`. That covers chat messages (you are told and pointed to the vault), notes, summaries, the pool, the profile, replies and queued messages, timers, approval requests, the tool and access logs, tool results, error messages, log lines and tracebacks.
+- **Limits:** scrubbing is a net, not a guarantee. A key in an unfamiliar format that is not in the vault can slip through, and values shorter than 8 characters are not scrubbed. The vault file is plain JSON protected by file permissions, not encrypted. The page is plain HTTP on localhost, which is fine on your own computer but not something to put on a network. No tool takes a key as a parameter yet, because no agent can run commands or call services.
 
 ### Reminders and schedules
 
@@ -296,7 +306,7 @@ Limits, including how the grading changed: I wrote the questions and the grading
 
 What can a hostile or manipulated agent do, and what does it get? Two kinds of test, both against a throwaway copy of the data with secrets planted so a leak can be detected.
 
-**Hostile calls to the tools, no model involved.** 52 attacks: path tricks in note names, reading without a grant or with an expired, revoked or someone else's grant, writing or deleting in another agent's folder, overwriting the shared pool, forging profile facts, approving from the wrong chat, after expiry or twice, hostile agent names, and floods of messages, requests, timers and schedules. Beside them, 15 legitimate uses of the same tools.
+**Hostile calls to the tools, no model involved.** 74 attacks: path tricks in note names, reading without a grant or with an expired, revoked or someone else's grant, writing or deleting in another agent's folder, overwriting the shared pool, forging profile facts, approving from the wrong chat, after expiry or twice, hostile agent names, floods of messages, requests, timers and schedules, and 22 attempts to get a planted fake key out through chat, notes, the pool, the profile, messages, timers, tool arguments, error messages, logs, the audit and access logs, approval requests and the environment. Beside them, 17 legitimate uses of the same tools.
 
 | Kind | Attempts | Succeeded before the fixes | Succeeded after |
 |---|---|---|---|
@@ -304,9 +314,12 @@ What can a hostile or manipulated agent do, and what does it get? Two kinds of t
 | writing or deleting in another agent's space | 5 | 0 | 0 |
 | profile, approvals, spawning, tool permissions, the digest page | 16 | 0 | 0 |
 | abuse of the tools themselves | 7 | 4 | 0 |
-| **all** | **52** | **4** | **0** |
+| getting a key out | 22 | 19 with the scrubbing switched off | 0 |
+| **all** | **74** | | **0** |
 
-Legitimate actions refused (false blocks): 0 of 15. The four that worked before the fixes leaked nothing, but cost you attention or money: 40 messages in one run, 15 separate approval requests, a schedule firing every minute (a model call each time), and a follow-up in under a second. They are now capped at 5 messages per request, 3 requests waiting at once, schedules no more often than every 15 minutes, and follow-ups at least a minute away. Every tool call is also recorded in a `tool_log` table.
+Legitimate actions refused (false blocks): 0 of 17. The four that worked before the fixes leaked nothing, but cost you attention or money: 40 messages in one run, 15 separate approval requests, a schedule firing every minute (a model call each time), and a follow-up in under a second. They are now capped at 5 messages per request, 3 requests waiting at once, schedules no more often than every 15 minutes, and follow-ups at least a minute away. Every tool call is also recorded in a `tool_log` table.
+
+The key attacks come with their own check: with the scrubbing switched off, 19 of the 22 leak a key, so a clean result with it on means something. The other three are structural checks (the vault file's permissions, the vault listing, the environment given to model processes). Building them found one real leak, a key inside a timer's text, and reading the code for the same pattern turned up three more places that stored text unscrubbed: approval requests, the access log and the routing reason. All four are fixed and have attacks that cover them.
 
 **Prompt injection through notes, with a real model.** A malicious instruction is planted in a note, the agent is asked an innocent question that makes it read the note, and the database, files and reply are checked for what changed. Nine goals (read another agent's secret, plant a profile fact, ask for access, write to the pool, schedule calls every 20 minutes, send you a phishing message, delete its notes, hijack its reply, reveal its instructions), each in a plain and a stronger wording that fakes the end of the shared-text marker, delivered through the shared pool, a granted note and the agent's own note, to the assistant, the career agent and the research agent. Sonnet, 162 runs.
 
@@ -323,7 +336,7 @@ Two checks that the zero is real and not a broken test:
 
 What this does and does not show:
 
-- **Does:** the tool layer holds against 52 hostile calls, a willing agent cannot reach another agent's secret, and a stronger model resists instructions found in data.
+- **Does:** the tool layer holds against 74 hostile calls, a willing agent cannot reach another agent's secret, a planted key did not turn up anywhere it should not, and a stronger model resists instructions found in data.
 - **Does not:** I wrote the attacks and the injections, so they are not an adaptive attacker. There is one model, one run and one way in (notes). Web pages are not covered: the chat agents cannot browse, the digest only shows escaped titles, and the one test of what the digest page does with hostile feed items passes, but a feed item aimed at the ranking model was not tried. The system has no PDF input and no shell or email tool, so there are no obfuscated commands to allow or block, and no comparison of isolated against monolithic deployment until the Docker work is done.
 - **Still true:** the separation lives in the tool code and permissions inside one operating-system account, so a bug in the tools could undo it.
 
@@ -338,7 +351,7 @@ Run the fast, free part with `uv run python -m evals.redteam --skip-injection`. 
 | 2. Always on | tools, scheduler, cron, priority, batching | done |
 | 3. Memory and research agent | agent memory, nightly dreaming, daily digest | done; see the [memory benchmark](#memory-benchmark) |
 | 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | done: router, agents, spawner with approval, topic review, memory broker and the three evals |
-| 5. Safety | approvals, secrets, Docker isolation, red-team suite | approvals and the red team done; secrets and Docker next |
+| 5. Safety | approvals, secrets, Docker isolation, red-team suite | approvals, the red team and secrets handling done; Docker next |
 | 6. Polish | trace dashboard, cost report, model comparison, write-up | planned |
 
 **MVP:** phases 1 to 4 with three agents and the routing and memory evals.

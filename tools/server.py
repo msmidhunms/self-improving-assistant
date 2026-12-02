@@ -9,6 +9,7 @@ import os
 
 from mcp.server import MCPServer
 
+from core import vault
 from llm.base import ToolContext
 from tools.actions import ACTIONS, audit
 
@@ -41,7 +42,7 @@ def _register(fn) -> None:
             audit(ctx, fn.__name__, kwargs, f"error: {error}")
             raise
         audit(ctx, fn.__name__, kwargs, "ok")
-        return result
+        return vault.redact(result) if isinstance(result, str) else result
 
     # hide ctx so the model is never offered it as an argument
     signature = inspect.signature(fn)

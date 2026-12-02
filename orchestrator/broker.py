@@ -15,7 +15,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from core import db, profile, registry
+from core import db, profile, registry, vault
 from core.events import Source
 from core.memory import NAME, ROOT, Memory
 from core.timers import FORMAT
@@ -43,6 +43,10 @@ def untrusted(source: str, text: str) -> str:
     )
 
 
+def _clean(value: str | None) -> str | None:
+    return None if value is None else vault.redact(value)[:200]
+
+
 def log_access(
     conn: sqlite3.Connection, agent: str, tier: str, action: str, owner=None, note=None
 ) -> None:
@@ -50,7 +54,7 @@ def log_access(
         conn.execute(
             "INSERT INTO memory_access_log (agent, tier, action, owner, note)"
             " VALUES (?, ?, ?, ?, ?)",
-            (agent, tier, action, owner, note),
+            (agent, tier, action, _clean(owner), _clean(note)),
         )
 
 
