@@ -2,7 +2,7 @@
 
 An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram (or the terminal), sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
 
-> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. Agents share memory only through a broker with expiring, logged grants. A routing eval and a topic review eval measure them. Not built yet: the seeded versus cold-start eval, isolation, and the safety eval.
+> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. Agents share memory only through a broker with expiring, logged grants. Evals measure the router, the review and the effect of seeding. Not built yet: isolation, the approval flow for risky actions, and the safety eval.
 
 ## What it does
 
@@ -13,6 +13,19 @@ An always-on personal assistant that keeps its own notes, tidies them every nigh
 - **Improves its memory:** a nightly job merges duplicates, drops facts that newer ones contradict, and removes expired facts.
 - **Follows research:** a daily digest of new arXiv papers and AI blog posts, ranked for your interests, plus a chat with the research agent about it.
 - **Any model:** Claude through the Claude Code CLI, or any OpenAI-compatible server such as Ollama.
+
+## Results so far
+
+Each result is explained, with its limits, in the section linked from it. All come from messages I wrote myself, so they are a starting point rather than a benchmark.
+
+| Question | Result | Where |
+|---|---|---|
+| Does the router pick the right agent? | 88% exactly right, 90% counting alternatives I would also accept (Haiku), on 151 messages. 1 of 83 routed messages went to the wrong specialist. | [Routing eval](#routing-eval) |
+| Does it propose agents only when it should? | No wrong proposal from either model on the routing messages. The daily review made no offer in any of 34 fortnights without a real topic, including 10 where an existing agent or a reminder was the topic. | [Topic review eval](#topic-review-eval) |
+| Does nightly dreaming help memory? | Recall of 93% without it, 99 to 100% with it, mostly because the memory stays small enough to be read. | [Memory benchmark](#memory-benchmark) |
+| Does a new agent do better with seeded memory? | 100% of questions answered with what it was told, against 11% for an agent with no seed. | [Seeding eval](#seeding-eval) |
+| What does routing cost? | About 1,050 tokens in, 100 out and 3 seconds per message, for Haiku or Sonnet. | [Routing eval](#routing-eval) |
+| Can an agent read another agent's memory without permission? | Not measured yet; the red-team set is phase 5. | [Sharing between agents](#sharing-between-agents) |
 
 ## Architecture
 
@@ -65,7 +78,7 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 | `agents/`, `spawned/` | one folder per agent: `agent.json` (role, tools) and `instructions.md`; `research/` also holds the digest code; `spawned/` holds agents created on demand | `assistant`, `research`, `career`, `learning` working |
 | `web/` | a static server for the digest pages | working; the dashboard is planned |
 | `orchestrator/` | the router, the approval flow, the spawner, the daily topic review and the memory broker | working |
-| `evals/` | the memory benchmark, the routing eval and the topic review eval; a safety eval comes later | working |
+| `evals/` | the memory benchmark, the routing, topic review and seeding evals; a safety eval comes later | working |
 | `docker/` | container setup | planned (phase 5) |
 
 ## Quickstart
@@ -262,6 +275,23 @@ Does the daily review find topics you really keep coming back to, without invent
 
 Limits: I wrote the fortnights myself, and the topics repeat in clear, similar words, which is easier than real life. A real fortnight is messier, and two or three mentions are often phrased very differently. Each model ran once. The test sees at most about 14 messages a fortnight rather than the 200 the job allows. Reminders and small talk were the only background chatter. Run it with `uv run python -m evals.topics --models haiku,sonnet`; the report is in `evals/reports/topics.md`.
 
+## Seeding eval
+
+When the assistant creates an agent, that agent starts with a note saying why it exists, and every agent is told the shared profile. Does that help? Eight spawned agents, 28 questions that need something the user said (20 from the message the agent was created from, 8 from the profile). None of the questions contains the fact it needs. Each question was asked of a freshly made agent in four setups, through the real tool pipeline, so the agent has to open its own notes to benefit. Sonnet, one run.
+
+| Setup | Used the right fact | Origin questions | Profile questions | Asked for something it was told | Tokens in/out | Seconds |
+|---|---|---|---|---|---|---|
+| no seed | 11% | 15% | 0% | 36% | 6653 / 611 | 7.6 |
+| origin note only | 79% | 100% | 25% | 14% | 8631 / 895 | 9.7 |
+| profile only | 46% | 25% | 100% | 29% | 6781 / 666 | 7.8 |
+| both (what the system does) | 100% | 100% | 100% | 0% | 9401 / 1095 | 11.3 |
+
+- **Each seed helps with its own kind of question and almost nothing else,** and together they cover everything. An agent with no seed answers 11% of the questions with the right fact and asks the user to repeat something they already said in 36% of its answers.
+- **Seeding costs about 2,750 more input tokens and 3.7 more seconds per answer,** mostly the agent opening its notes.
+- **The floor is not zero:** an agent with no seed still scores on a few questions, by keyword luck in generic advice. That makes the gap, if anything, look smaller than it is.
+
+Limits, including how the grading changed: I wrote the questions and the grading, and I changed the grading three times after looking at the answers. Every change removed a mismatch I could point to, none was aimed at a number: answers that only mention a keyword inside a clarifying question or while saying they do not know no longer count, "egg-free" or "none use meat" no longer counts as suggesting meat, two questions that needed information from both seeds were replaced, and "Tue" and "Thu" now count for the weekdays. The first run gave 39%, 75%, 39% and 82% for the four setups; the second 4%, 54%, 18% and 71%. The questions that only forbid something, like meat for a vegetarian, have a high floor because many answers are vegetarian anyway. One run, one model, 28 questions. Run it with `uv run python -m evals.seeding`, about 3 minutes; `--from-json evals/reports/seeding.json` grades saved answers again without a model.
+
 ## Roadmap
 
 | Phase | Scope | State |
@@ -270,7 +300,7 @@ Limits: I wrote the fortnights myself, and the topics repeat in clear, similar w
 | 1. Core loop | inbox, outbox, worker, Telegram, sessions | done |
 | 2. Always on | tools, scheduler, cron, priority, batching | done |
 | 3. Memory and research agent | agent memory, nightly dreaming, daily digest | done; see the [memory benchmark](#memory-benchmark) |
-| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | router, agents, routing eval, spawner with approval, topic review and memory broker done; the seeded versus cold-start eval is next |
+| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | done: router, agents, spawner with approval, topic review, memory broker and the three evals |
 | 5. Safety | approvals, secrets, Docker isolation, red-team suite | planned |
 | 6. Polish | trace dashboard, cost report, model comparison, write-up | planned |
 
