@@ -1,6 +1,6 @@
 # Architecture
 
-Phases 0 to 3 and most of phase 4 are built: the router, approvals, the spawner and the memory broker. Isolation, the safety eval and the seeded versus cold-start eval are still planned.
+Phases 0 to 3 and most of phase 4 are built: the router, approvals, the spawner and the memory broker. Isolation, the approval flow for risky actions and the safety eval are still planned.
 
 ## Flow
 
