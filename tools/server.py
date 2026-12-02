@@ -10,7 +10,7 @@ import os
 from mcp.server import MCPServer
 
 from llm.base import ToolContext
-from tools.actions import ACTIONS
+from tools.actions import ACTIONS, audit
 
 server = MCPServer("assistant")
 
@@ -34,7 +34,14 @@ def _register(fn) -> None:
 
     @functools.wraps(fn)
     def tool(*args, **kwargs):
-        return fn(_context(), *args, **kwargs)
+        ctx = _context()
+        try:
+            result = fn(ctx, *args, **kwargs)
+        except Exception as error:
+            audit(ctx, fn.__name__, kwargs, f"error: {error}")
+            raise
+        audit(ctx, fn.__name__, kwargs, "ok")
+        return result
 
     # hide ctx so the model is never offered it as an argument
     signature = inspect.signature(fn)

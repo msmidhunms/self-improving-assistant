@@ -9,6 +9,8 @@ from core.events import Source
 
 FORMAT = "%Y-%m-%d %H:%M:%S"
 MAX_ACTIVE = 20  # per chat, so a confused model cannot burn the quota with timers
+MIN_FOLLOWUP_MINUTES = 1
+MIN_SCHEDULE_GAP_MINUTES = 15  # every firing is a model call
 
 
 def _utc_now() -> datetime:
@@ -23,10 +25,19 @@ def _next_run(cron: str, after: datetime) -> datetime:
 def add_followup(
     conn, channel, chat_id, minutes: float, note: str, dedupe_key=None, agent="assistant"
 ) -> int:
-    if not 0 < minutes <= 60 * 24 * 366:
-        raise ValueError("minutes must be above 0 and at most a year")
+    if not MIN_FOLLOWUP_MINUTES <= minutes <= 60 * 24 * 366:
+        raise ValueError(f"a follow-up is between {MIN_FOLLOWUP_MINUTES} minute and a year away")
     due = _utc_now() + timedelta(minutes=minutes)
     return _add(conn, channel, chat_id, due, None, note, dedupe_key, agent)
+
+
+def _check_gap(cron: str) -> None:
+    """Refuse a schedule that fires too often. Looks at the next 24 firings."""
+    firings = croniter(cron, datetime(2026, 1, 1))
+    times = [firings.get_next(datetime) for _ in range(24)]
+    gaps = [(b - a).total_seconds() / 60 for a, b in zip(times, times[1:], strict=False)]
+    if gaps and min(gaps) < MIN_SCHEDULE_GAP_MINUTES:
+        raise ValueError(f"a schedule may fire at most every {MIN_SCHEDULE_GAP_MINUTES} minutes")
 
 
 def add_schedule(
@@ -34,6 +45,7 @@ def add_schedule(
 ) -> int:
     if len(cron.split()) != 5 or not croniter.is_valid(cron):
         raise ValueError("cron needs five fields: minute hour day month weekday")
+    _check_gap(cron)
     due = _next_run(cron, _utc_now())
     return _add(conn, channel, chat_id, due, cron, instruction, dedupe_key, agent)
 

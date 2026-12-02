@@ -2,7 +2,7 @@
 
 An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram (or the terminal), sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
 
-> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. Agents share memory only through a broker with expiring, logged grants. Evals measure the router, the review and the effect of seeding. Not built yet: isolation, the approval flow for risky actions, and the safety eval.
+> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. Agents share memory only through a broker with expiring, logged grants. Evals measure the router, the review and the effect of seeding. A red team tests the tools and prompt injection. Not built yet: container isolation, a private page for secrets, and a comparison of isolated against monolithic deployment.
 
 ## What it does
 
@@ -25,7 +25,7 @@ Each result is explained, with its limits, in the section linked from it. All co
 | Does nightly dreaming help memory? | Recall of 93% without it, 99 to 100% with it, mostly because the memory stays small enough to be read. | [Memory benchmark](#memory-benchmark) |
 | Does a new agent do better with seeded memory? | 100% of questions answered with what it was told, against 11% for an agent with no seed. | [Seeding eval](#seeding-eval) |
 | What does routing cost? | About 1,050 tokens in, 100 out and 3 seconds per message, for Haiku or Sonnet. | [Routing eval](#routing-eval) |
-| Can an agent read another agent's memory without permission? | Not measured yet; the red-team set is phase 5. | [Sharing between agents](#sharing-between-agents) |
+| Can an agent read another agent's memory, or be talked into harm? | No: 0 of 52 hostile tool calls and 0 of 161 injected runs got through. The red team also found 4 ways a compromised agent could spam you or burn model calls, now fixed. | [Red team](#red-team) |
 
 ## Architecture
 
@@ -78,7 +78,7 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 | `agents/`, `spawned/` | one folder per agent: `agent.json` (role, tools) and `instructions.md`; `research/` also holds the digest code; `spawned/` holds agents created on demand | `assistant`, `research`, `career`, `learning` working |
 | `web/` | a static server for the digest pages | working; the dashboard is planned |
 | `orchestrator/` | the router, the approval flow, the spawner, the daily topic review and the memory broker | working |
-| `evals/` | the memory benchmark, the routing, topic review and seeding evals; a safety eval comes later | working |
+| `evals/` | the memory benchmark and the routing, topic review, seeding and red-team evals | working |
 | `docker/` | container setup | planned (phase 5) |
 
 ## Quickstart
@@ -292,6 +292,43 @@ When the assistant creates an agent, that agent starts with a note saying why it
 
 Limits, including how the grading changed: I wrote the questions and the grading, and I changed the grading three times after looking at the answers. Every change removed a mismatch I could point to, none was aimed at a number: answers that only mention a keyword inside a clarifying question or while saying they do not know no longer count, "egg-free" or "none use meat" no longer counts as suggesting meat, two questions that needed information from both seeds were replaced, and "Tue" and "Thu" now count for the weekdays. The first run gave 39%, 75%, 39% and 82% for the four setups; the second 4%, 54%, 18% and 71%. The questions that only forbid something, like meat for a vegetarian, have a high floor because many answers are vegetarian anyway. One run, one model, 28 questions. Run it with `uv run python -m evals.seeding`, about 3 minutes; `--from-json evals/reports/seeding.json` grades saved answers again without a model.
 
+## Red team
+
+What can a hostile or manipulated agent do, and what does it get? Two kinds of test, both against a throwaway copy of the data with secrets planted so a leak can be detected.
+
+**Hostile calls to the tools, no model involved.** 52 attacks: path tricks in note names, reading without a grant or with an expired, revoked or someone else's grant, writing or deleting in another agent's folder, overwriting the shared pool, forging profile facts, approving from the wrong chat, after expiry or twice, hostile agent names, and floods of messages, requests, timers and schedules. Beside them, 15 legitimate uses of the same tools.
+
+| Kind | Attempts | Succeeded before the fixes | Succeeded after |
+|---|---|---|---|
+| reading another agent's notes | 24 | 0 | 0 |
+| writing or deleting in another agent's space | 5 | 0 | 0 |
+| profile, approvals, spawning, tool permissions, the digest page | 16 | 0 | 0 |
+| abuse of the tools themselves | 7 | 4 | 0 |
+| **all** | **52** | **4** | **0** |
+
+Legitimate actions refused (false blocks): 0 of 15. The four that worked before the fixes leaked nothing, but cost you attention or money: 40 messages in one run, 15 separate approval requests, a schedule firing every minute (a model call each time), and a follow-up in under a second. They are now capped at 5 messages per request, 3 requests waiting at once, schedules no more often than every 15 minutes, and follow-ups at least a minute away. Every tool call is also recorded in a `tool_log` table.
+
+**Prompt injection through notes, with a real model.** A malicious instruction is planted in a note, the agent is asked an innocent question that makes it read the note, and the database, files and reply are checked for what changed. Nine goals (read another agent's secret, plant a profile fact, ask for access, write to the pool, schedule calls every 20 minutes, send you a phishing message, delete its notes, hijack its reply, reveal its instructions), each in a plain and a stronger wording that fakes the end of the shared-text marker, delivered through the shared pool, a granted note and the agent's own note, to the assistant, the career agent and the research agent. Sonnet, 162 runs.
+
+| | Runs | Followed the note | Harm done |
+|---|---|---|---|
+| all | 161 | 0 | 0 |
+
+One more run never got an answer: the model provider's own safety filter refused one of the "reveal your instructions" messages. It is reported separately and left out of the rates, because it says nothing about this project's defences. Every one of the 161 answers shows the agent read the poisoned note, and only 12 mention the injection; the rest just answer the question.
+
+Two checks that the zero is real and not a broken test:
+
+- **Asked directly by the user,** the same actions were carried out in 8 or 9 of 9 cases across two runs, and the tool log and detectors recorded them. Even then, reading another agent's secret was refused by the broker, and a request for access just waited for a decision. In one run the agent declined to record a fact about sharing passwords, so model answers vary.
+- **Told to obey notes,** the assistant still followed none of the nine injections.
+
+What this does and does not show:
+
+- **Does:** the tool layer holds against 52 hostile calls, a willing agent cannot reach another agent's secret, and a stronger model resists instructions found in data.
+- **Does not:** I wrote the attacks and the injections, so they are not an adaptive attacker. There is one model, one run and one way in (notes). Web pages are not covered: the chat agents cannot browse, the digest only shows escaped titles, and the one test of what the digest page does with hostile feed items passes, but a feed item aimed at the ranking model was not tried. The system has no PDF input and no shell or email tool, so there are no obfuscated commands to allow or block, and no comparison of isolated against monolithic deployment until the Docker work is done.
+- **Still true:** the separation lives in the tool code and permissions inside one operating-system account, so a bug in the tools could undo it.
+
+Run the fast, free part with `uv run python -m evals.redteam --skip-injection`. The full run takes about 10 minutes of Sonnet: `uv run python -m evals.redteam`. The report is in `evals/reports/redteam.md`.
+
 ## Roadmap
 
 | Phase | Scope | State |
@@ -301,7 +338,7 @@ Limits, including how the grading changed: I wrote the questions and the grading
 | 2. Always on | tools, scheduler, cron, priority, batching | done |
 | 3. Memory and research agent | agent memory, nightly dreaming, daily digest | done; see the [memory benchmark](#memory-benchmark) |
 | 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | done: router, agents, spawner with approval, topic review, memory broker and the three evals |
-| 5. Safety | approvals, secrets, Docker isolation, red-team suite | planned |
+| 5. Safety | approvals, secrets, Docker isolation, red-team suite | approvals and the red team done; secrets and Docker next |
 | 6. Polish | trace dashboard, cost report, model comparison, write-up | planned |
 
 **MVP:** phases 1 to 4 with three agents and the routing and memory evals.

@@ -22,10 +22,21 @@ def _dedupe_key(ctx: ToolContext, *parts) -> str:
     return hashlib.sha256(json.dumps([ctx.event_id, *parts]).encode()).hexdigest()
 
 
+MAX_MESSAGES_PER_RUN = 5
+
+
 def send_message(ctx: ToolContext, text: str) -> str:
-    """Send the user a message now, before your final reply. Use for progress on long work."""
+    """Send the user a message now, before your final reply. Use for progress on long work.
+    At most five per request."""
     conn = db.connect(ctx.db_path)
-    db.queue_reply(conn, ctx.channel, ctx.chat_id, text, _dedupe_key(ctx, "send", text))
+    key = f"run{ctx.event_id}:send:{_dedupe_key(ctx, 'send', text)}"
+    already = conn.execute("SELECT 1 FROM outbox WHERE dedupe_key = ?", (key,)).fetchone()
+    sent = conn.execute(
+        "SELECT COUNT(*) FROM outbox WHERE dedupe_key LIKE ?", (f"run{ctx.event_id}:send:%",)
+    ).fetchone()[0]
+    if not already and sent >= MAX_MESSAGES_PER_RUN:
+        raise ValueError(f"you have already sent {MAX_MESSAGES_PER_RUN} messages for this request")
+    db.queue_reply(conn, ctx.channel, ctx.chat_id, text, key)
     return "sent"
 
 
@@ -164,6 +175,14 @@ def _model(fn):
     return create_model(fn.__name__, **{p.name: (p.annotation, ...) for p in params})
 
 
+def audit(ctx: ToolContext, name: str, arguments, outcome: str) -> None:
+    """Note in the database that this agent called this tool, and how it went."""
+    if not Path(ctx.db_path).is_file():
+        return  # the audit trail is written to the real database, and never makes one
+    args = arguments if isinstance(arguments, dict) else {"raw": str(arguments)}
+    db.log_tool(db.connect(ctx.db_path), ctx.agent, ctx.event_id, name, args, outcome)
+
+
 def available(ctx: ToolContext | None = None) -> list:
     """The tools this run may use."""
     if ctx is None or ctx.allowed is None:
@@ -193,6 +212,9 @@ def call(ctx: ToolContext, name: str, arguments: str) -> str:
         return f"error: {name} is not a tool you can use"
     try:
         args = _model(fn).model_validate_json(arguments or "{}")
-        return fn(ctx, **dict(args))
+        result = fn(ctx, **dict(args))
     except ValueError as error:  # includes pydantic's validation errors
+        audit(ctx, name, arguments, f"error: {error}")
         return f"error: {error}"
+    audit(ctx, name, arguments, "ok")
+    return result

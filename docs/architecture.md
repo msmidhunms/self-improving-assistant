@@ -1,6 +1,6 @@
 # Architecture
 
-Phases 0 to 3 and most of phase 4 are built: the router, approvals, the spawner and the memory broker. Isolation, the approval flow for risky actions and the safety eval are still planned.
+Phases 0 to 3 and most of phase 4 are built: the router, approvals, the spawner and the memory broker. Container isolation and a private page for secrets are still planned.
 
 ## Flow
 
@@ -84,7 +84,8 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 ## Known gaps
 
 - Spawned agents are never retired automatically.
-- The memory walls are enforced by tool code and tool permissions in one operating-system account, not by the OS. Phase 5 adds containers.
+- The memory walls are enforced by tool code and tool permissions in one operating-system account, not by the OS. The red team found no way through (see the README), but containers are still to come.
+- A hijacked agent can still schedule recurring calls up to the limits (20 timers per chat, no more often than every 15 minutes) and use up to 5 messages per request.
 - The shared pool is unreviewed, and a profile fact the user approves is trusted by every agent from then on.
 - The router rarely proposes a new agent when it is Haiku. The daily topic review covers that, but it is tested only on messages I wrote.
 - Routing adds a model call to every message sent to the assistant. A `multi` decision runs its agents one after another.
