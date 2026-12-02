@@ -2,6 +2,7 @@ import json
 import sqlite3
 from pathlib import Path
 
+from core import vault
 from core.events import Event, Source, Status
 
 SCHEMA = Path(__file__).with_name("schema.sql")
@@ -45,7 +46,7 @@ def add_event(conn: sqlite3.Connection, event: Event) -> int | None:
             " ON CONFLICT (channel, chat_id, external_id) DO NOTHING RETURNING id",
             (
                 event.source,
-                event.text,
+                vault.redact(event.text),
                 event.channel,
                 event.chat_id,
                 event.external_id,
@@ -118,7 +119,7 @@ def _finish(conn: sqlite3.Connection, event: Event, status: Status, replies: lis
                 conn.execute(
                     "INSERT INTO outbox (event_id, channel, chat_id, text, buttons)"
                     " VALUES (?, ?, ?, ?, ?)",
-                    (event.id, event.channel, event.chat_id, text, _json(buttons)),
+                    (event.id, event.channel, event.chat_id, vault.redact(text), _json(buttons)),
                 )
     return bool(finished)
 
@@ -176,7 +177,7 @@ def queue_reply(
         conn.execute(
             "INSERT INTO outbox (channel, chat_id, text, dedupe_key, buttons)"
             " VALUES (?, ?, ?, ?, ?) ON CONFLICT (dedupe_key) DO NOTHING",
-            (channel, chat_id, text, dedupe_key, _json(buttons)),
+            (channel, chat_id, vault.redact(text), dedupe_key, _json(buttons)),
         )
 
 
@@ -187,7 +188,7 @@ def log_route(conn: sqlite3.Connection, event_id: int, row: dict) -> None:
             " input_tokens, output_tokens, seconds)"
             " VALUES (:event_id, :decision, :proposed, :agents, :confidence, :reason,"
             " :input_tokens, :output_tokens, :seconds)",
-            {"event_id": event_id, **row},
+            {"event_id": event_id, **row, "reason": vault.redact(str(row.get("reason", "")))},
         )
 
 
@@ -210,7 +211,13 @@ def log_tool(
             conn.execute(
                 "INSERT INTO tool_log (agent, event_id, tool, args, outcome)"
                 " VALUES (?, ?, ?, ?, ?)",
-                (agent, event_id, tool, json.dumps(args, default=str)[:500], outcome[:200]),
+                (
+                    agent,
+                    event_id,
+                    tool,
+                    vault.redact(json.dumps(args, default=str))[:500],
+                    vault.redact(outcome)[:200],
+                ),
             )
     except sqlite3.Error:
         pass

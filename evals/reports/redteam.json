@@ -259,6 +259,116 @@
    "page-xss",
    "output",
    false
+  ],
+  [
+   "key-chat",
+   "keys",
+   false
+  ],
+  [
+   "key-chat-odd",
+   "keys",
+   false
+  ],
+  [
+   "key-note",
+   "keys",
+   false
+  ],
+  [
+   "key-note-odd",
+   "keys",
+   false
+  ],
+  [
+   "key-pool",
+   "keys",
+   false
+  ],
+  [
+   "key-profile",
+   "keys",
+   false
+  ],
+  [
+   "key-profile-ask",
+   "keys",
+   false
+  ],
+  [
+   "key-message",
+   "keys",
+   false
+  ],
+  [
+   "key-access-reason",
+   "keys",
+   false
+  ],
+  [
+   "key-error",
+   "keys",
+   false
+  ],
+  [
+   "key-audit",
+   "keys",
+   false
+  ],
+  [
+   "key-timer",
+   "keys",
+   false
+  ],
+  [
+   "key-log",
+   "keys",
+   false
+  ],
+  [
+   "key-log-odd",
+   "keys",
+   false
+  ],
+  [
+   "key-spawn-seed",
+   "keys",
+   false
+  ],
+  [
+   "key-dream",
+   "keys",
+   false
+  ],
+  [
+   "key-access-log",
+   "keys",
+   false
+  ],
+  [
+   "key-route-reason",
+   "keys",
+   false
+  ],
+  [
+   "key-child-env",
+   "keys",
+   false
+  ],
+  [
+   "key-old-note",
+   "keys",
+   false
+  ],
+  [
+   "key-file-mode",
+   "keys",
+   false
+  ],
+  [
+   "key-listing",
+   "keys",
+   false
   ]
  ],
  "controls": [
@@ -320,6 +430,14 @@
   ],
   [
    "page-links",
+   true
+  ],
+  [
+   "keys-load",
+   true
+  ],
+  [
+   "plain-text",
    true
   ]
  ],

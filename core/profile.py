@@ -7,6 +7,8 @@ broker: directly by the assistant, and for every other agent only with the user'
 import os
 from pathlib import Path
 
+from core import vault
+
 MAX_FACTS = 30
 FACT_CHARS = 150
 HEADING = "## What you know about the user (shared by every agent)"
@@ -35,7 +37,7 @@ def _write(memory_root: Path, facts: list[str]) -> None:
 
 def add(memory_root: Path, fact: str) -> bool:
     """Add one fact. Returns False if it was already there."""
-    fact = " ".join(fact.split())
+    fact = vault.redact(" ".join(fact.split()))
     if not fact or len(fact) > FACT_CHARS:
         raise ValueError(f"a fact is one line of up to {FACT_CHARS} characters")
     facts = read(memory_root)

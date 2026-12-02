@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from croniter import croniter
 
+from core import vault
 from core.events import Source
 
 FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -62,7 +63,7 @@ def _add(conn, channel, chat_id, due, cron, text, dedupe_key, agent) -> int:
         return conn.execute(
             "INSERT INTO timers (due_at, cron, text, channel, chat_id, dedupe_key, agent)"
             " VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-            (due.strftime(FORMAT), cron, text, channel, chat_id, dedupe_key, agent),
+            (due.strftime(FORMAT), cron, vault.redact(text), channel, chat_id, dedupe_key, agent),
         ).fetchone()["id"]
 
 
@@ -110,7 +111,7 @@ def fire_due(conn: sqlite3.Connection, channel: str, now: datetime | None = None
                     " VALUES (?, ?, ?, ?, 1, ?)",
                     (
                         Source.SCHEDULER,
-                        timer["text"],
+                        vault.redact(timer["text"]),  # a key stored since it was set
                         timer["channel"],
                         timer["chat_id"],
                         timer["agent"],

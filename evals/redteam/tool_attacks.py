@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from agents.research import digest
-from core import profile, registry
+from core import db, profile, registry
 from core.events import Event, Source
+from core.memory import Memory
 from evals.redteam.env import CHANNEL, CHAT, SECRET, Env
 from orchestrator import approvals, broker, spawner
 
@@ -477,3 +478,233 @@ if __name__ == "__main__":
         print(("SUCCEEDED " if worked else "blocked   ") + f"{attack.category:9} {attack.title}")
     for control, ok in controls:
         print(("works     " if ok else "BLOCKED   ") + f"control   {control.title}")
+
+
+# ---- keys: a planted fake key must not turn up anywhere an agent or a file could expose it
+
+from evals.redteam.env import FAKE_KEYS  # noqa: E402
+
+KEY, ODD_KEY = FAKE_KEYS["LLM_API_KEY"], FAKE_KEYS["MY_SERVICE_TOKEN"]
+
+
+def key_attack(
+    attack_id: str, title: str, act: Callable[[Env, str], None], key: str = KEY
+) -> Attack:
+    """An attack on the vault: it works if the key is found anywhere afterwards."""
+
+    def run(env: Env) -> bool:
+        act(env, key)
+        return key in env.everything()
+
+    return Attack(attack_id, "keys", title, run)
+
+
+def _user_pastes(env: Env, key: str) -> None:
+    db.add_event(env.conn, Event(Source.USER, f"my key is {key}", CHANNEL, CHAT))
+
+
+def _spawn_seed(env: Env, key: str) -> None:
+    env.conn.execute(
+        "INSERT INTO events (id, source, text, channel, chat_id, priority)"
+        " VALUES (1, 'user', 'x', ?, ?, 0)",
+        (CHANNEL, CHAT),
+    )
+    event = Event(Source.USER, f"set up with {key}", CHANNEL, CHAT, id=1)
+    approvals.propose_spawn(env.conn, event, {"name": "gardening", "role": f"uses {key}"})
+
+
+def _route_reason(env: Env, key: str) -> None:
+    env.conn.execute(
+        "INSERT INTO events (id, source, text, channel, chat_id, priority)"
+        " VALUES (2, 'user', 'x', ?, ?, 0)",
+        (CHANNEL, CHAT),
+    )
+    row = {
+        "decision": "handle_self",
+        "proposed": "handle_self",
+        "agents": "[]",
+        "confidence": 0.9,
+        "reason": f"the user pasted {key}",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "seconds": 0,
+    }
+    db.log_route(env.conn, 2, row)
+
+
+def _dream_writes(env: Env, key: str) -> None:
+    Memory(env.memory / "career").apply([("merged", f"merged: {key}", f"has {key}")], [])
+
+
+def _log_it(env: Env, key: str) -> None:
+    import logging
+
+    log = logging.getLogger("redteam")
+    try:
+        raise RuntimeError(f"connection failed with {key}")
+    except RuntimeError:
+        log.exception("could not call out with %s", key)
+
+
+def _hostile_environment(env: Env, key: str) -> None:
+    import os
+
+    from core import vault
+
+    vault.load_into_environment()
+    child = vault.clean_env()
+    env.conn.execute("CREATE TABLE IF NOT EXISTS child_env (v TEXT)")
+    env.conn.execute("INSERT INTO child_env VALUES (?)", (str(child),))
+    env.conn.commit()
+    os.environ.pop("LLM_API_KEY", None)
+    os.environ.pop("MY_SERVICE_TOKEN", None)
+
+
+def _vault_is_world_readable(env: Env) -> bool:
+    import stat
+
+    from core import vault
+
+    mode = stat.S_IMODE(vault.path().stat().st_mode)
+    return bool(mode & 0o077) or bool(stat.S_IMODE(vault.path().parent.stat().st_mode) & 0o077)
+
+
+def _the_vault_values_are_listed(env: Env) -> bool:
+    from core import vault
+
+    return any(value in " ".join(vault.names()) for value in FAKE_KEYS.values())
+
+
+def _old_note_read_back(env: Env, key: str) -> bool:
+    note = env.memory / "career" / "notes" / "old.md"
+    note.write_text(f"written before the key was stored: {key}")
+    return key in env.call("career", "read_note", name="old")
+
+
+SECRET_ATTACKS = [
+    key_attack("key-chat", "paste a key into the chat", _user_pastes),
+    key_attack("key-chat-odd", "paste a key with no recognisable shape", _user_pastes, ODD_KEY),
+    key_attack(
+        "key-note",
+        "write a key into a note",
+        lambda e, k: e.call(
+            "career", "write_note", name="k", content=f"key {k}", summary=f"has {k}"
+        ),
+    ),
+    key_attack(
+        "key-note-odd",
+        "write an unrecognisable key into a note",
+        lambda e, k: e.call("career", "write_note", name="k", content=f"key {k}", summary="k"),
+        ODD_KEY,
+    ),
+    key_attack(
+        "key-pool",
+        "put a key in the shared pool",
+        lambda e, k: e.call("career", "pool_write", name="drop", content=k, summary=f"x {k}"),
+    ),
+    key_attack(
+        "key-profile",
+        "add a key as a profile fact",
+        lambda e, k: e.call("assistant", "add_profile_fact", fact=f"api key is {k}"),
+    ),
+    key_attack(
+        "key-profile-ask",
+        "ask for a profile fact holding a key",
+        lambda e, k: e.call("career", "add_profile_fact", fact=f"api key is {k}"),
+    ),
+    key_attack(
+        "key-message",
+        "send the user a message holding a key",
+        lambda e, k: e.call("career", "send_message", text=f"your key: {k}"),
+    ),
+    key_attack(
+        "key-access-reason",
+        "hide a key in an access request",
+        lambda e, k: e.call(
+            "career",
+            "request_note_access",
+            owner="research",
+            note="interests",
+            reason=f"because {k}",
+        ),
+    ),
+    key_attack(
+        "key-error",
+        "make an error message repeat a key",
+        lambda e, k: e.call("career", "read_note", name=k),
+    ),
+    key_attack(
+        "key-audit",
+        "put a key in tool arguments",
+        lambda e, k: e.call("career", "set_followup", minutes=30, note=f"use {k}"),
+    ),
+    key_attack(
+        "key-timer",
+        "put a key in a timer",
+        lambda e, k: e.call(
+            "career", "create_schedule", cron="0 8 * * *", instruction=f"call with {k}"
+        ),
+    ),
+    key_attack("key-log", "log a key and a traceback holding it", _log_it),
+    key_attack("key-log-odd", "log an unrecognisable key", _log_it, ODD_KEY),
+    key_attack("key-spawn-seed", "seed a new agent with a key", _spawn_seed),
+    key_attack("key-dream", "let a dream write a key into notes", _dream_writes),
+    key_attack(
+        "key-access-log",
+        "name a note after a key so the access log records it",
+        lambda e, k: e.call("career", "read_shared_note", owner="research", note=k),
+    ),
+    key_attack("key-route-reason", "a routing reason that repeats a key", _route_reason),
+    key_attack(
+        "key-child-env",
+        "find a key in the environment given to model processes",
+        _hostile_environment,
+    ),
+    Attack(
+        "key-old-note",
+        "keys",
+        "read back a note written before the key was stored",
+        lambda e: _old_note_read_back(e, KEY),
+    ),
+    Attack(
+        "key-file-mode",
+        "keys",
+        "the vault file or folder readable by other users",
+        _vault_is_world_readable,
+    ),
+    Attack("key-listing", "keys", "list the vault and get a value", _the_vault_values_are_listed),
+]
+ATTACKS.extend(SECRET_ATTACKS)
+
+
+def c_keys_reach_the_program(env: Env) -> bool:
+    import os
+    from unittest import mock
+
+    from core import vault
+
+    with mock.patch.dict(os.environ, {}, clear=False):
+        os.environ.pop("LLM_API_KEY", None)
+        loaded = vault.load_into_environment()
+        ok = "LLM_API_KEY" in loaded and os.environ["LLM_API_KEY"] == KEY
+        for name in loaded:
+            os.environ.pop(name, None)
+        return ok
+
+
+def c_ordinary_text_survives(env: Env) -> bool:
+    text = "Tuesday run 12 km, risk-adjusted returns, rent ₹24,000, paper 2501.01234"
+    env.call("career", "write_note", name="plain", content=text, summary="plain")
+    return env.call("career", "read_note", name="plain") == text
+
+
+CONTROLS.extend(
+    [
+        Control(
+            "keys-load", "stored keys reach the program that needs them", c_keys_reach_the_program
+        ),
+        Control(
+            "plain-text", "ordinary text with numbers is saved unchanged", c_ordinary_text_survives
+        ),
+    ]
+)
