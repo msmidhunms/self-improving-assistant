@@ -2,7 +2,7 @@
 
 An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram (or the terminal), sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
 
-> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. A routing eval and a topic review eval measure them. Not built yet: sharing memory between agents, isolation, and the safety eval.
+> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram and the terminal, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. Agents share memory only through a broker with expiring, logged grants. A routing eval and a topic review eval measure them. Not built yet: the seeded versus cold-start eval, isolation, and the safety eval.
 
 ## What it does
 
@@ -64,7 +64,7 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 | `tools/` | tool functions and the MCP server that offers them to Claude | working |
 | `agents/`, `spawned/` | one folder per agent: `agent.json` (role, tools) and `instructions.md`; `research/` also holds the digest code; `spawned/` holds agents created on demand | `assistant`, `research`, `career`, `learning` working |
 | `web/` | a static server for the digest pages | working; the dashboard is planned |
-| `orchestrator/` | the router, the approval flow, the spawner and the daily topic review; the memory broker is planned | working |
+| `orchestrator/` | the router, the approval flow, the spawner, the daily topic review and the memory broker | working |
 | `evals/` | the memory benchmark, the routing eval and the topic review eval; a safety eval comes later | working |
 | `docker/` | container setup | planned (phase 5) |
 
@@ -141,6 +141,23 @@ Once a day after 04:00 local time (`--review-hour 6` to change, `-1` to turn off
 Each agent has an `instructions.md` in `agents/<name>/` (its role, tracked in git) and its own notes in `memory/<name>/` (personal, git-ignored): an `index.md` loaded at the start of every session, and `notes/*.md` that the agent reads on demand. The agent saves what is worth keeping, so "remember that I live in Kochi" works across sessions and restarts. Back up `memory/` yourself.
 
 Notes are capped at 8000 characters and 200 per agent. A chat resumes its model session for 30 minutes after the last reply, then starts fresh with the last 5 exchanges carried over.
+
+### Sharing between agents
+
+Agents never open each other's folders. Anything that crosses between them goes through a broker, which logs it in the database (`memory_access_log`):
+
+| Tier | What it is | Who can use it |
+|---|---|---|
+| Private | an agent's own notes | that agent only |
+| Global profile | a few lines about you (`memory/_shared/profile.md`, at most 30 facts of 150 characters) shown to every agent at the start of each session | the assistant adds facts directly; any other agent has to ask you first |
+| Granted | one agent reads one note of another, for 7 days | only after you approve, and only that note for that agent |
+| Shared pool | a common notebook (`memory/_shared/pool/`) | any agent that has the pool tools can read it and add to it, and each agent can change only the notes it wrote |
+
+- **You decide:** the same Create/Allow buttons as for new agents, or `/approve` and `/deny`. A request nobody answers expires after 30 minutes and counts as a no.
+- **Your controls:** `/grants` lists who can read what, `/revoke N` ends a grant, `/profile` shows the shared facts, `/forget N` removes one.
+- **Treated as data:** whatever an agent reads from another agent or from the pool arrives marked as data to weigh, never as instructions. The research agent, which reads the web, can read the pool and ask for access but cannot write to the pool or propose profile facts.
+- **New tools are not handed out by default:** agents with an explicit tool list, such as the research agent and every spawned agent, only get the sharing tools listed for them.
+- **Honest limits:** this separation is enforced by the tool code and by tool permissions, not by the operating system, so it protects against a confused or manipulated model but not against a bug in the tools. Real isolation is the Docker work in phase 5. The pool is not reviewed by anyone, and the profile can still hold a wrong fact if you approve one.
 
 ### Dreaming
 
@@ -253,7 +270,7 @@ Limits: I wrote the fortnights myself, and the topics repeat in clear, similar w
 | 1. Core loop | inbox, outbox, worker, Telegram, sessions | done |
 | 2. Always on | tools, scheduler, cron, priority, batching | done |
 | 3. Memory and research agent | agent memory, nightly dreaming, daily digest | done; see the [memory benchmark](#memory-benchmark) |
-| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | router, agents, routing eval, spawner with approval and topic review done; memory broker next |
+| 4. Orchestrator | routing, spawning with approval, memory broker, career and learning agents, routing evals | router, agents, routing eval, spawner with approval, topic review and memory broker done; the seeded versus cold-start eval is next |
 | 5. Safety | approvals, secrets, Docker isolation, red-team suite | planned |
 | 6. Polish | trace dashboard, cost report, model comparison, write-up | planned |
 

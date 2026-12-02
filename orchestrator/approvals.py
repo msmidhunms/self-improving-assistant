@@ -9,10 +9,10 @@ import re
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 
-from core import db
+from core import db, profile, registry
 from core.events import Event, Source
 from core.timers import FORMAT
-from orchestrator import spawner
+from orchestrator import broker, spawner
 
 TIMEOUT_MINUTES = 30
 COOLDOWN_DAYS = 30  # a denied or ignored name is not proposed again for this long
@@ -116,7 +116,7 @@ def decide(
         ).fetchone()
 
 
-def _carry_out(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> str:
+def _create_agent(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> str:
     payload = json.loads(row["payload"])
     try:
         spawner.create(payload["name"], payload["role"], payload["seed"], today)
@@ -126,6 +126,92 @@ def _carry_out(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> str:
         return f"I could not create {payload['name']}: {error}"
     name = payload["name"]
     return f"Done. {name} now exists. Start a message with /{name} to talk to it, or just ask."
+
+
+def _carry_out(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> str:
+    payload = json.loads(row["payload"])
+    if row["kind"] == "spawn":
+        return _create_agent(conn, row, today)
+    if row["kind"] == "grant":
+        _, ends = broker.grant(
+            conn, payload["owner"], payload["note"], payload["grantee"], row["id"], payload["days"]
+        )
+        who = f"{payload['grantee']} can read {payload['owner']}'s note {payload['note']}"
+        return f"Done. {who} until {ends:%Y-%m-%d}. Stop it any time with /revoke."
+    try:
+        profile.add(broker.MEMORY_ROOT, payload["fact"])
+    except ValueError as error:
+        return f"I could not add that: {error}"
+    broker.log_access(conn, payload["from"], "profile", "write", None, None)
+    return f"Done. Every agent will now know: {payload['fact']}"
+
+
+def _open(conn, kind: str, payload: dict, channel: str, chat_id: str, now=None):
+    """Record a request, or return the identical one that is still waiting."""
+    now = now or _now()
+    encoded = json.dumps(payload, sort_keys=True)
+    waiting = conn.execute(
+        "SELECT * FROM approvals WHERE kind = ? AND payload = ? AND status = 'pending'"
+        " AND channel = ? AND chat_id = ? AND expires_at > ?",
+        (kind, encoded, channel, chat_id, _stamp(now)),
+    ).fetchone()
+    if waiting:
+        return waiting, False
+    with conn:
+        row = conn.execute(
+            "INSERT INTO approvals (kind, payload, channel, chat_id, expires_at)"
+            " VALUES (?, ?, ?, ?, ?) RETURNING *",
+            (kind, encoded, channel, chat_id, _stamp(now + timedelta(minutes=TIMEOUT_MINUTES))),
+        ).fetchone()
+    return row, True
+
+
+def _ask_user(conn, row, text: str, allow: str) -> None:
+    buttons = [[allow, f"approve:{row['id']}"], ["No thanks", f"deny:{row['id']}"]]
+    text += (
+        f"\nIf you do not answer within {TIMEOUT_MINUTES} minutes I will not."
+        f"\n(Or reply /approve {row['id']} or /deny {row['id']}.)"
+    )
+    db.queue_reply(conn, row["channel"], row["chat_id"], text, f"approval-{row['id']}", buttons)
+
+
+def request_grant(conn, ctx, memory_root, owner: str, note: str, reason: str) -> str:
+    """An agent asks to read another agent's note. The user decides."""
+    broker.check_target(memory_root, owner, note, ctx.agent)
+    if broker.active_grant(conn, owner, note, ctx.agent):
+        return f"You already have access to {owner}'s note {note}; read it with read_shared_note."
+    payload = {"owner": owner, "note": note, "grantee": ctx.agent, "days": broker.GRANT_DAYS}
+    row, new = _open(conn, "grant", payload, ctx.channel, ctx.chat_id)
+    if new:
+        why = " ".join(reason.split())[:150]
+        _ask_user(
+            conn,
+            row,
+            f'The {ctx.agent} agent would like to read {owner}\'s note "{note}" for '
+            f"{broker.GRANT_DAYS} days. Its reason, in its own words: {why}",
+            "Allow it",
+        )
+    return "Asked the user. If they approve you can read it with read_shared_note."
+
+
+def request_profile_fact(conn, ctx, memory_root, fact: str) -> str:
+    """Add a fact every agent will know. The assistant adds it directly; others must ask."""
+    fact = " ".join(fact.split())
+    if ctx.agent == registry.DEFAULT:
+        added = profile.add(memory_root, fact)
+        broker.log_access(conn, ctx.agent, "profile", "write")
+        return "Added to the shared profile." if added else "The profile already says that."
+    if not fact or len(fact) > profile.FACT_CHARS:
+        raise ValueError(f"a fact is one line of up to {profile.FACT_CHARS} characters")
+    row, new = _open(conn, "profile", {"fact": fact, "from": ctx.agent}, ctx.channel, ctx.chat_id)
+    if new:
+        _ask_user(
+            conn,
+            row,
+            f'The {ctx.agent} agent would like every agent to know this about you: "{fact}"',
+            "Share it",
+        )
+    return "Asked the user. If they approve, every agent will know it."
 
 
 def handle_command(conn: sqlite3.Connection, event: Event, today: date | None = None) -> bool:
@@ -145,7 +231,11 @@ def handle_command(conn: sqlite3.Connection, event: Event, today: date | None = 
     if row is None:
         reply = "I have no open request with that number. It may have timed out or been answered."
     elif not approve:
-        reply = "Okay, I will not create it."
+        reply = (
+            "Okay, I will not create it."
+            if row["kind"] == "spawn"
+            else "Okay, I will not allow that."
+        )
     else:
         reply = _carry_out(conn, row, today or date.today())
     db.queue_reply(conn, event.channel, event.chat_id, reply)
@@ -162,7 +252,11 @@ def expire_due(conn: sqlite3.Connection, now: datetime | None = None) -> int:
             (_stamp(now),),
         ).fetchall()
     for row in rows:
-        name = json.loads(row["payload"]).get("name", "it")
-        text = f"No answer, so I did not create {name}."
+        name = json.loads(row["payload"]).get("name")
+        text = (
+            f"No answer, so I did not create {name}."
+            if name
+            else "No answer, so I did not allow that."
+        )
         db.queue_reply(conn, row["channel"], row["chat_id"], text, f"expired-{row['id']}")
     return len(rows)

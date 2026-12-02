@@ -1,6 +1,6 @@
 # Architecture
 
-Phases 0 to 3 and most of phase 4 are built: the router, approvals and the spawner. The memory broker, isolation and the safety eval are still planned.
+Phases 0 to 3 and most of phase 4 are built: the router, approvals, the spawner and the memory broker. Isolation, the safety eval and the seeded versus cold-start eval are still planned.
 
 ## Flow
 
@@ -39,7 +39,7 @@ One process runs a receiver thread, the worker on the main thread, a delivery th
 | Topic review | `orchestrator/topic_review.py` | daily: find a recurring topic no agent covers, enforce the recurrence rule in code, offer an agent |
 | Approvals | `orchestrator/approvals.py` | ask before something outward-facing happens; a timeout means no |
 | Spawner | `orchestrator/spawner.py` | create an approved agent from the template, with a seed note |
-| Memory broker | `orchestrator/` | planned |
+| Memory broker | `orchestrator/broker.py`, `core/profile.py` | the four memory tiers: grants with expiry, the shared pool and the global profile, with an access log |
 | Agents | `agents/` | one workspace each: instructions, memory, skills |
 | Tool server | `tools/` | `send_message`, timers, approvals |
 | Web | `web/` | private pages and the trace dashboard |
@@ -56,6 +56,8 @@ One process runs a receiver thread, the worker on the main thread, a delivery th
 ## Memory
 
 An agent's role is `agents/<name>/instructions.md`. Its memory is `memory/<name>/index.md` plus `notes/*.md`, outside git. The index goes into the system prompt when a session starts, and the agent reads and writes notes through tools that only reach its own folder. Notes are treated as data, never as instructions.
+
+Memory has four tiers. Private notes are only for their agent. A short global profile (`memory/_shared/profile.md`) is added to every agent's instructions. One agent can read one note of another only through a grant the user approved, which expires after 7 days. A shared pool (`memory/_shared/pool/`) is common ground. The broker logs every crossing in `memory_access_log` and marks anything it hands over as data, not instructions.
 
 A daily dream job tidies each agent's notes. Expired lines are removed by code; the model's merge plan is validated, backed up and applied atomically (`core/dreaming.py`).
 
@@ -82,6 +84,8 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 ## Known gaps
 
 - Spawned agents are never retired automatically.
+- The memory walls are enforced by tool code and tool permissions in one operating-system account, not by the OS. Phase 5 adds containers.
+- The shared pool is unreviewed, and a profile fact the user approves is trusted by every agent from then on.
 - The router rarely proposes a new agent when it is Haiku. The daily topic review covers that, but it is tested only on messages I wrote.
 - Routing adds a model call to every message sent to the assistant. A `multi` decision runs its agents one after another.
 - Routing accuracy is measured on 151 hand-written messages (see the README). It is weakest at deciding to spawn: Haiku proposed it for 1 of 12 messages that called for it, Sonnet for 10. The spawn confidence rule was lowered to 0.5 after seeing these results, so that figure is optimistic.

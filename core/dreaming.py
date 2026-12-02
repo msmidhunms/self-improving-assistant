@@ -174,8 +174,8 @@ def run_due(
     """Dream for every agent whose last dream is `every_days` or more days old."""
     reports = {}
     for directory in sorted(memory_root.iterdir()) if memory_root.exists() else []:
-        if not directory.is_dir():
-            continue
+        if not directory.is_dir() or directory.name.startswith("_"):
+            continue  # _shared holds the profile and the pool, not an agent
         memory, state_path = Memory(directory), directory / STATE_FILE
         state = json.loads(state_path.read_text()) if state_path.exists() else {}
         if state and (today - date.fromisoformat(state["date"])).days < every_days:

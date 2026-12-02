@@ -28,6 +28,11 @@ DEFAULT_TOOLS = [
     "read_note",
     "write_note",
     "delete_note",
+    "request_note_access",  # ask the user first
+    "read_shared_note",
+    "pool_list",
+    "pool_read",
+    "add_profile_fact",  # the user approves anything another agent adds
 ]
 RULES = """- Do not invent facts about the user. If you do not know, ask.
 - Your first note, `origin`, says why you were created. Read it, then keep your own notes: one

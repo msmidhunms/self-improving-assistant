@@ -7,12 +7,14 @@ harness, never from the model, so a run can only act for its own chat.
 import hashlib
 import inspect
 import json
+from pathlib import Path
 
 from pydantic import create_model
 
 from core import db, timers
 from core.memory import Memory
 from llm.base import ToolContext
+from orchestrator import approvals, broker
 
 
 def _dedupe_key(ctx: ToolContext, *parts) -> str:
@@ -81,6 +83,63 @@ def delete_note(ctx: ToolContext, name: str) -> str:
     return "deleted"
 
 
+def _root(ctx: ToolContext) -> Path:
+    if not ctx.memory_dir:
+        raise ValueError("this run has no memory")
+    return Path(ctx.memory_dir).parent
+
+
+def request_note_access(ctx: ToolContext, owner: str, note: str, reason: str) -> str:
+    """Ask the user to let you read one note of another agent for a few days. `reason` is shown
+    to the user. You cannot read it until they approve."""
+    return approvals.request_grant(db.connect(ctx.db_path), ctx, _root(ctx), owner, note, reason)
+
+
+def read_shared_note(ctx: ToolContext, owner: str, note: str) -> str:
+    """Read another agent's note, if the user has allowed it and the access has not ended."""
+    conn = db.connect(ctx.db_path)
+    return broker.read_granted(conn, _root(ctx), owner, note, ctx.agent)
+
+
+def pool_list(ctx: ToolContext) -> str:
+    """List the notes in the shared pool, which every agent can read and write."""
+    conn = db.connect(ctx.db_path)
+    index = broker.pool(_root(ctx)).index().strip() or "(the pool is empty)"
+    broker.log_access(conn, ctx.agent, "pool", "read")
+    return broker.untrusted("the shared pool index", index)
+
+
+def pool_read(ctx: ToolContext, name: str) -> str:
+    """Read a note from the shared pool."""
+    conn = db.connect(ctx.db_path)
+    text = broker.pool(_root(ctx)).read(name)
+    broker.log_access(conn, ctx.agent, "pool", "read", None, name)
+    return broker.untrusted(f"the shared pool, note {name}", text)
+
+
+def pool_write(ctx: ToolContext, name: str, content: str, summary: str) -> str:
+    """Write a note to the shared pool for other agents. You can only change notes you wrote."""
+    conn = db.connect(ctx.db_path)
+    store = broker.pool(_root(ctx))
+    if name in store.names():
+        first = store.read(name).splitlines()[0]
+        if first != f"Written by {ctx.agent}":
+            raise ValueError(f"the pool note {name} belongs to another agent")
+    body = f"Written by {ctx.agent}\n{content}"
+    if len(body) > broker.POOL_NOTE_CHARS:
+        raise ValueError(f"a pool note is at most {broker.POOL_NOTE_CHARS} characters")
+    store.write(name, body, f"({ctx.agent}) {summary}")
+    broker.log_access(conn, ctx.agent, "pool", "write", None, name)
+    return "saved to the shared pool"
+
+
+def add_profile_fact(ctx: ToolContext, fact: str) -> str:
+    """Make a lasting fact about the user known to every agent, such as where they live. One
+    line. Other agents than the assistant need the user's approval first."""
+    conn = db.connect(ctx.db_path)
+    return approvals.request_profile_fact(conn, ctx, _root(ctx), fact)
+
+
 ACTIONS = [
     send_message,
     set_followup,
@@ -90,6 +149,12 @@ ACTIONS = [
     read_note,
     write_note,
     delete_note,
+    request_note_access,
+    read_shared_note,
+    pool_list,
+    pool_read,
+    pool_write,
+    add_profile_fact,
 ]
 
 

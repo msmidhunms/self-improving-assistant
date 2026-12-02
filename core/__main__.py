@@ -17,7 +17,7 @@ from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
 from llm.echo import Echo
 from llm.openai_compat import OpenAICompat
-from orchestrator import approvals, topic_review
+from orchestrator import approvals, broker, topic_review
 from orchestrator.router import Router
 
 DREAM_HOUR = 3
@@ -43,7 +43,7 @@ def receive_loop(db_path: str, channel, stop: threading.Event) -> None:
     conn = db.connect(db_path)
     while not stop.is_set():
         for event in channel.receive():
-            if not approvals.handle_command(conn, event):
+            if not (approvals.handle_command(conn, event) or broker.handle_command(conn, event)):
                 db.add_event(conn, agents.route(event, agents.available()))
 
 

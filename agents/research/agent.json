@@ -1,5 +1,14 @@
 {
   "role": "Follows AI research and explains it: papers, blog posts and the daily digest.",
   "when": "Questions about new papers, AI news, the daily research digest, or what to read.",
-  "tools": ["send_message", "read_note", "write_note", "delete_note"]
+  "tools": [
+    "send_message",
+    "read_note",
+    "write_note",
+    "delete_note",
+    "request_note_access",
+    "read_shared_note",
+    "pool_list",
+    "pool_read"
+  ]
 }

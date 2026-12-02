@@ -77,3 +77,25 @@ CREATE TABLE IF NOT EXISTS job_state (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL  -- JSON
 );
+
+CREATE TABLE IF NOT EXISTS memory_grants (
+    id          INTEGER PRIMARY KEY,
+    owner       TEXT NOT NULL,   -- the agent whose note it is
+    note        TEXT NOT NULL,
+    grantee     TEXT NOT NULL,   -- the agent allowed to read it
+    approval_id INTEGER REFERENCES approvals (id),
+    granted_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,   -- UTC
+    revoked_at  TEXT
+);
+
+-- every read or write that crosses an agent boundary
+CREATE TABLE IF NOT EXISTS memory_access_log (
+    id     INTEGER PRIMARY KEY,
+    at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    agent  TEXT NOT NULL,        -- who did it
+    tier   TEXT NOT NULL CHECK (tier IN ('profile', 'granted', 'pool')),
+    action TEXT NOT NULL,        -- read, write, denied, grant, revoke
+    owner  TEXT,                 -- whose memory, for a granted read
+    note   TEXT
+);
