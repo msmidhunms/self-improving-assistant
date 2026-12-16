@@ -1,4 +1,6 @@
-# self-improving-assistant
+# Self-Improving Assistant
+
+**An always-on personal assistant that remembers, tidies its own memory, and proves it with evals.**
 
 [![CI](https://github.com/msmidhunms/self-improving-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/msmidhunms/self-improving-assistant/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)](pyproject.toml)
