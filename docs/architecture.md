@@ -86,12 +86,12 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 
 - Spawned agents are never retired automatically.
 - The vault is an unencrypted file protected by permissions, and scrubbing is a net: a key in an unfamiliar format that was never stored there can slip through, and short values are not scrubbed.
-- The memory walls are enforced by tool code and tool permissions in one operating-system account, not by the OS. The red team found no way through (see the README), but containers are still to come.
+- The memory walls are enforced by tool code and tool permissions in one operating-system account, not by the OS. The red team found no way through (see [docs/evals.md](evals.md)), but containers are still to come.
 - A hijacked agent can still schedule recurring calls up to the limits (20 timers per chat, no more often than every 15 minutes) and use up to 5 messages per request.
 - The shared pool is unreviewed, and a profile fact the user approves is trusted by every agent from then on.
 - The router rarely proposes a new agent when it is Haiku. The daily topic review covers that, but it is tested only on messages I wrote.
 - Routing adds a model call to every message sent to the assistant. A `multi` decision runs its agents one after another.
-- Routing accuracy is measured on 151 hand-written messages (see the README). It is weakest at deciding to spawn: Haiku proposed it for 1 of 12 messages that called for it, Sonnet for 10. The spawn confidence rule was lowered to 0.5 after seeing these results, so that figure is optimistic.
+- Routing accuracy is measured on 151 hand-written messages (see [docs/evals.md](evals.md)). It is weakest at deciding to spawn: Haiku proposed it for 1 of 12 messages that called for it, Sonnet for 10. The spawn confidence rule was lowered to 0.5 after seeing these results, so that figure is optimistic.
 - A retried run is deduplicated only when it repeats a tool call with identical arguments.
 - Scheduled replies are not part of the user's session, so a follow-up like "snooze that" lacks context.
 - A note changed during a session shows in the index only when the next session starts.

@@ -32,7 +32,7 @@ BACKENDS = {"echo": Echo, "claude": ClaudeCLI, "openai": OpenAICompat}
 def telegram_from_env() -> Telegram:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
-        sys.exit("Set TELEGRAM_BOT_TOKEN (see README).")
+        sys.exit("Set TELEGRAM_BOT_TOKEN (see docs/usage.md).")
     allowed = os.environ.get("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",")
     channel = Telegram(token, {chat_id.strip() for chat_id in allowed if chat_id.strip()})
     try:
