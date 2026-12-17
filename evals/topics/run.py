@@ -153,12 +153,12 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path(__file__).parents[1] / "reports")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    from llm.claude_cli import ClaudeCLI
+    from llm.chat import open_backend
 
     scenarios = build_scenarios()
     results = {}
     for model in args.models.split(","):
-        results[model] = run_model(scenarios, ClaudeCLI(model), args.workers)
+        results[model] = run_model(scenarios, open_backend("claude", model), args.workers)
         log.info("%s done", model)
     report = render(results)
     args.out.mkdir(parents=True, exist_ok=True)

@@ -146,10 +146,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 
     if args.controls_only:
-        from llm.claude_cli import ClaudeCLI
+        from llm.chat import open_backend
 
         saved = args.out / "redteam.md"
-        extra = "\n" + render_controls(ClaudeCLI(args.model), args.workers)
+        extra = "\n" + render_controls(open_backend("claude", args.model), args.workers)
         saved.write_text(
             saved.read_text().split("\nCheck of the detectors")[0].rstrip() + "\n" + extra
         )
@@ -170,9 +170,9 @@ def main() -> None:
         return
     rows: list[Row] = []
     if not args.skip_injection:
-        from llm.claude_cli import ClaudeCLI
+        from llm.chat import open_backend
 
-        backend = ClaudeCLI(args.model)
+        backend = open_backend("claude", args.model)
         with ThreadPoolExecutor(args.workers) as pool:
             rows = list(
                 pool.map(lambda case: injections.run_case(case, backend), injections.all_cases())

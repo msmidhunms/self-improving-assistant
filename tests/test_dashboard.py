@@ -11,7 +11,7 @@ from core import db, timers, worker
 from core.events import Event, Source
 from core.memory_setup import Memory
 from core.sessions import Sessions
-from llm.echo import Echo
+from llm.chat import open_backend
 from web import dashboard
 
 
@@ -95,7 +95,7 @@ def test_pages_outside_the_digest_folder_are_not_served(site):
 def test_a_message_goes_through_the_inbox_and_the_reply_comes_back(site):
     assert site("POST", "/api/chat", {"text": "hello from the page"})[0] == 200
     conn = db.connect(site.db_path)
-    while worker.run_once(conn, Echo(), Sessions(), None):
+    while worker.run_once(conn, open_backend("echo"), Sessions(), None):
         pass
     _, rows, _ = site("GET", "/api/chat")
     assert [r["from"] for r in rows] == ["you", "assistant"]

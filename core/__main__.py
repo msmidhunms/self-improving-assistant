@@ -17,28 +17,15 @@ from channels.telegram import Telegram
 from core import clock, config, db, doctor, dreaming, inbox, memory_setup, timers, vault, worker
 from core.memory_setup import ROOT
 from core.sessions import Sessions
-from llm.claude_cli import ClaudeCLI
-from llm.echo import Echo
-from llm.openai_compat import OpenAICompat
+from llm.chat import open_backend
 from orchestrator import approvals, topic_review
 from orchestrator.router import Router
 from web import dashboard
 
-BACKENDS = {"echo": Echo, "claude": ClaudeCLI, "openai": OpenAICompat}
-
 
 def make_backend(cfg: config.Config, model: str | None = None):
     """The model backend the config names. `model` overrides the config's, for Claude."""
-    if cfg.backend == "claude":
-        return ClaudeCLI(model or cfg.model or "sonnet")
-    if cfg.backend == "codex":
-        from llm.codex_cli import CodexCLI
-
-        return CodexCLI(cfg.model or None)
-    backend = BACKENDS[cfg.backend]()
-    if cfg.backend == "openai" and cfg.model:
-        backend.model = cfg.model
-    return backend
+    return open_backend(cfg.backend, model or cfg.model)
 
 
 def telegram_from_config(cfg: config.Config) -> Telegram:

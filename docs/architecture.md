@@ -18,7 +18,7 @@ One process runs, for each channel, a receiver thread and a delivery thread (due
 | Worker | `core/` | claim pending events, run them, record the result |
 | Scheduler | `core/` | turn due timers into events with `source=scheduler`, for the agent that set them |
 | Research digest | `agents/research/` | scan sources, pick items, write the page, queue the summary |
-| LLM layer | `llm/` | one backend interface with an adapter per model |
+| LLM layer | `llm/` | connects [swapkit-chat](https://github.com/msmidhunms/swapkit/tree/main/packages/chat)'s model backends to this app's tools and vault |
 | Router | `orchestrator/` | pick the agent or agents for a message; validated, with fallbacks |
 | Registry | `core/registry.py` | the agents that exist, from `agents/*/agent.json`, and their usage |
 | Topic review | `orchestrator/topic_review.py` | daily: find a recurring topic no agent covers, enforce the recurrence rule in code, offer an agent |
@@ -90,5 +90,5 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 - The Slack and email channels are tested against stand-ins for Slack's API and for mail servers, not against a live workspace or mailbox.
 - Email trusts the receiving server's Authentication-Results header. A provider that does not add one, or a mailbox reachable through a server that copies one from outside, weakens the sender check.
 - The dashboard has no password: it relies on listening on localhost and refusing other host names and sites. Anyone with an account on the same computer can use it.
-- The Codex backend is tested against the command line of Codex 0.178, not a live account, and passes its MCP server with `-c`, which Codex marks as deprecated. Its isolation relies on Codex's feature switches and read-only sandbox, which is weaker than Claude's empty tool list.
+- The Codex backend has had only a short test on a live account (Codex 0.172), and passes its MCP server with `-c`, which Codex marks as deprecated. Its isolation relies on Codex's feature switches and read-only sandbox, which is weaker than Claude's empty tool list: some of Codex's own tools stay, including one that starts sub-agents.
 - Memory search ranks an outdated line first for about 4 in 10 facts that changed; the date shown with each line is what lets the model prefer the newer one.

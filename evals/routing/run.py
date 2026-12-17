@@ -248,7 +248,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path(__file__).parents[1] / "reports")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    from llm.claude_cli import ClaudeCLI
+    from llm.chat import open_backend
 
     if args.from_json:
         cases, results = rescore(args.from_json)
@@ -261,7 +261,7 @@ def main() -> None:
     cases = builtin_cases() + (load_extra(args.extra) if args.extra else [])
     results = {}
     for model in args.models.split(","):
-        results[model] = run_model(cases, Router(ClaudeCLI(model)), args.workers)
+        results[model] = run_model(cases, Router(open_backend("claude", model)), args.workers)
         log.info("%s done", model)
     report = render(cases, results)
     args.out.mkdir(parents=True, exist_ok=True)

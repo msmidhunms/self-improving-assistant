@@ -197,7 +197,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path(__file__).parents[1] / "reports")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    from llm.claude_cli import ClaudeCLI
+    from llm.chat import open_backend
 
     if args.from_json:
         rows = regrade(args.from_json)
@@ -206,7 +206,7 @@ def main() -> None:
         (args.out / "seeding.md").write_text(report)
         print(report)
         return
-    rows = run(ClaudeCLI(args.model), args.workers)
+    rows = run(open_backend("claude", args.model), args.workers)
     report = f"Model: `{args.model}`. " + render(rows)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "seeding.md").write_text(report)

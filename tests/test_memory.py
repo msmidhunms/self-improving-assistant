@@ -9,7 +9,7 @@ from core import config, db, dreaming, memory_setup, search, vault, worker
 from core.events import Event, Source
 from core.memory_setup import Memory, system_prompt
 from core.sessions import Sessions
-from llm import claude_cli, codex_cli
+from llm import chat
 from llm.base import Reply, ToolContext
 from tools import actions
 
@@ -148,10 +148,7 @@ def test_the_whole_flow_works_on_every_backend(backend, tmp_path):
 
 def test_the_tool_server_is_told_the_backend(backend, tmp_path):
     ctx = ToolContext("a.db", "console", "1", 1, str(tmp_path / "assistant"))
-    env = json.loads(claude_cli._mcp_config(ctx))["mcpServers"]["assistant"]["env"]
-    assert json.loads(env[memory_setup.ENV])["backend"] == backend
-    codex = " ".join(codex_cli._mcp_overrides(ctx))
-    assert memory_setup.ENV in codex and backend in codex
+    assert json.loads(chat._server(ctx).env[memory_setup.ENV])["backend"] == backend
 
 
 def test_an_environment_variable_overrides_the_file(monkeypatch):

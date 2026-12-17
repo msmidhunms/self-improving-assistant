@@ -32,8 +32,10 @@ Settings live in `assistant.yaml` in the folder you run the assistant from. Ever
 
 ## Models
 
+The backends come from [swapkit-chat](https://github.com/msmidhunms/swapkit/tree/main/packages/chat); `backend` in `assistant.yaml` picks one, and `llm/chat.py` adds this app's tools to it.
+
 - `claude` runs the Claude Code CLI you are signed in to, with no built-in tools, only the assistant's own.
-- `codex` runs OpenAI's Codex CLI you are signed in to (`codex login`). Your Codex config, rules, hooks and plugins are not loaded, its shell, browser, apps and image tools are switched off, and a new thread runs read-only in an empty folder, so it can only answer and call the assistant's tools. Routing and the daily review use the same model. It has been tested against Codex 0.178's command line, not against a live account.
+- `codex` runs OpenAI's Codex CLI you are signed in to (`codex login`). Your Codex config, rules, hooks and plugins are not loaded, its shell, browser, apps and image tools are switched off, and a new thread runs read-only in an empty folder, so it answers and calls the assistant's tools. Codex keeps a few tools of its own that cannot be switched off, including one that starts sub-agents. Routing and the daily review use the same model. Tested on a live account with Codex 0.172: setting and listing a reminder.
 - `openai` talks to any OpenAI-compatible server (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`), Ollama by default.
 - `echo` repeats your message, for trying the assistant out with no model.
 

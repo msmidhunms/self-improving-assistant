@@ -218,7 +218,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path(__file__).parents[1] / "reports")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    from llm.claude_cli import ClaudeCLI
+    from llm.chat import open_backend
 
     names, seeds = args.conditions.split(","), [int(x) for x in args.seeds.split(",")]
     results, probes = [], []
@@ -232,7 +232,7 @@ def main() -> None:
                         run_condition,
                         n,
                         history,
-                        ClaudeCLI(args.model),
+                        open_backend("claude", args.model),
                         Path(work) / str(seed),
                         seed,
                     )

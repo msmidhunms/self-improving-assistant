@@ -1,7 +1,11 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+from swapkit.chat import Reply
+
 from core import clock
+
+__all__ = ["LLMBackend", "Reply", "ToolContext", "stamp_time"]
 
 
 @dataclass(frozen=True)
@@ -22,14 +26,6 @@ def stamp_time(prompt: str) -> str:
     system prompt, because a resumed session keeps its first one."""
     now = clock.now().strftime("%A %Y-%m-%d %H:%M %Z")
     return f"[Current local time: {now}]\n{prompt}"
-
-
-@dataclass(frozen=True)
-class Reply:
-    text: str
-    session_id: str
-    input_tokens: int
-    output_tokens: int
 
 
 class LLMBackend(Protocol):

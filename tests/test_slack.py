@@ -218,7 +218,7 @@ def test_two_channels_each_get_their_own_replies(tmp_path):
     from core import db, worker
     from core.events import Event, Source
     from core.sessions import Sessions
-    from llm.echo import Echo
+    from llm.chat import open_backend
 
     class Fake:
         def __init__(self, name, stop):
@@ -242,7 +242,7 @@ def test_two_channels_each_get_their_own_replies(tmp_path):
     stop.clear()
     app.receive_loop(path, channels[1], stop)
     conn = db.connect(path)
-    while worker.run_once(conn, Echo(), Sessions(), None):
+    while worker.run_once(conn, open_backend("echo"), Sessions(), None):
         pass
     for channel in channels:
         worker.deliver(conn, channel)

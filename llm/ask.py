@@ -1,18 +1,8 @@
-import json
 from collections.abc import Callable
 
+from swapkit.core.llm import extract_json
+
 from llm.base import LLMBackend
-
-
-def extract_json(text: str) -> dict:
-    """The JSON object in a model reply, which may have text or a code fence around it."""
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("no JSON object found")
-    try:
-        return json.loads(text[start : end + 1])
-    except json.JSONDecodeError as error:
-        raise ValueError(f"bad JSON: {error}") from None
 
 
 def ask_json(

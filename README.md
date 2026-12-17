@@ -50,7 +50,7 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 | Folder | Purpose | State |
 |---|---|---|
 | `core/` | database, worker, sessions, timers, memory set-up and recall, dreaming, settings and `doctor`, the key vault | working |
-| `llm/` | backend interface; Claude CLI, Codex CLI, OpenAI-compatible and echo backends | working |
+| `llm/` | connects swapkit-chat's backends (Claude CLI, Codex CLI, OpenAI-compatible, echo) to the assistant's tools | working |
 | `channels/` | Telegram, Slack (Socket Mode), email (IMAP and SMTP) and console | working |
 | `tools/` | tool functions and the MCP server that offers them to Claude | working |
 | `agents/`, `spawned/` | one folder per agent: `agent.json` (role, tools) and `instructions.md`; `research/` also holds the digest code; `spawned/` holds agents created on demand | `assistant`, `research`, `career`, `learning` working |
@@ -102,10 +102,11 @@ memory:
 
 SQLite matches whole words and their beginnings, so it misses some related words that `files` finds, such as "allergic" for "allergy". See the [retrieval eval](docs/evals.md#retrieval-eval). More in [docs/usage.md](docs/usage.md#memory).
 
-`uv sync` installs it with everything else. To use it in a project of your own:
+`uv sync` installs it with everything else. To use it, or the chat and eval packages, in a project of your own:
 
 ```sh
 uv add "swapkit-memory @ git+https://github.com/msmidhunms/swapkit@v0.2.0#subdirectory=packages/memory"
+uv add "swapkit-chat @ git+https://github.com/msmidhunms/swapkit@v0.2.0#subdirectory=packages/chat"
 uv add --dev "swapkit-eval @ git+https://github.com/msmidhunms/swapkit@v0.2.0#subdirectory=packages/eval"
 ```
 

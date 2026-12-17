@@ -120,7 +120,7 @@ def test_keys_are_loaded_without_overriding_and_stripped_for_children(monkeypatc
 
 
 def test_the_model_subprocess_does_not_inherit_any_key(monkeypatch):
-    from llm.claude_cli import ClaudeCLI
+    from llm.chat import open_backend
 
     monkeypatch.setenv("LLM_API_KEY", KEY)
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
@@ -134,7 +134,7 @@ def test_the_model_subprocess_does_not_inherit_any_key(monkeypatch):
         return subprocess.CompletedProcess(command, 0, out, "")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    ClaudeCLI().run("hello")
+    open_backend("claude").run("hello")
     assert "PATH" in seen and "LLM_API_KEY" not in seen and "TELEGRAM_BOT_TOKEN" not in seen
 
 
