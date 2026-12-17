@@ -19,6 +19,9 @@ Settings live in `assistant.yaml` in the folder you run the assistant from. Ever
 | `model` | the backend's | the model the backend uses |
 | `timezone` | this computer's | reminders, schedules and the daily jobs use it |
 | `routing.enabled`, `routing.model` | `true`, `haiku` | the router and its Claude model |
+| `memory.backend` | `files` | where agents keep their notes: `files` or `sqlite` |
+| `memory.files.directory` | `{root}/{agent}` | `{root}` is this project's `memory/` folder; keep both placeholders |
+| `memory.sqlite.path` | `{root}/{agent}/memory.db` | one database per agent |
 | `dreaming.every_days`, `dreaming.hour` | `1`, `3` | nightly memory tidying; `0` days turns it off |
 | `review.hour`, `review.model` | `4`, `haiku` | the daily topic review; `-1` turns it off |
 | `digest.hour`, `digest.base_url` | `7`, the dashboard | the research digest; `-1` turns it off |

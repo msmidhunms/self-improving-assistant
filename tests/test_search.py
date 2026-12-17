@@ -1,11 +1,10 @@
 """Offline search over an agent's notes, the search tool, and recall before answering."""
 
-import os
-import time
+from datetime import date
 
 from core import search
 from core.events import Event, Source
-from core.memory import Memory
+from core.memory_setup import Memory
 from evals.retrieval import run as retrieval
 from llm.base import ToolContext
 from tools import actions
@@ -14,7 +13,7 @@ from tools import actions
 def make_memory(tmp_path, notes: dict[str, str]) -> Memory:
     memory = Memory(tmp_path / "agent")
     for name, content in notes.items():
-        memory.write(name, content, content.splitlines()[0][:80])
+        memory.save(content, name, content.splitlines()[0][:80], replace=True)
     return memory
 
 
@@ -27,33 +26,32 @@ def test_search_finds_a_fact_by_meaning_words(tmp_path):
             "work": "Works as a senior data scientist.",
         },
     )
-    hits = search.search(memory, "What is the dog's name?")
-    assert hits[0].note == "pets" and "Biscuit" in hits[0].text
-    assert search.search(memory, "any allergy?")[0].text == "The user is allergic to cashews."
+    hits = memory.search("What is the dog's name?")
+    assert hits[0].topic == "pets" and "Biscuit" in hits[0].text
+    assert memory.search("any allergy?")[0].text == "The user is allergic to cashews."
 
 
 def test_search_returns_nothing_for_an_unrelated_question(tmp_path):
     memory = make_memory(tmp_path, {"pets": "The user's dog is called Biscuit."})
-    assert search.search(memory, "quantum chromodynamics lecture") == []
-    assert search.search(memory, "   ") == []
+    assert memory.search("quantum chromodynamics lecture") == []
+    assert memory.search("   ") == []
 
 
 def test_an_empty_memory_has_no_hits(tmp_path):
-    assert search.search(Memory(tmp_path / "none"), "anything") == []
+    assert Memory(tmp_path / "none").search("anything") == []
 
 
 def test_the_newer_of_two_equal_lines_comes_first(tmp_path):
     memory = make_memory(tmp_path, {"home": "The user lives in Kochi."})
-    old = time.time() - 30 * 86400
-    os.utime(memory.directory / "notes" / "home.md", (old, old))
-    memory.write("house", "The user lives in Hyderabad.", "moved")
-    hits = search.search(memory, "Where does the user live?")
+    memory.save(memory.read("home"), "home", replace=True, modified=date(2026, 1, 1))
+    memory.save("The user lives in Hyderabad.", "house", "moved", replace=True)
+    hits = memory.search("Where does the user live?")
     assert "Hyderabad" in hits[0].text and "Kochi" in hits[1].text
 
 
 def test_a_line_appended_later_counts_as_newer(tmp_path):
     memory = make_memory(tmp_path, {"home": "The user lives in Kochi.\nThe user lives in Pune."})
-    assert "Pune" in search.search(memory, "Where does the user live?")[0].text
+    assert "Pune" in memory.search("Where does the user live?")[0].text
 
 
 def test_the_tool_only_searches_the_calling_agent(tmp_path):
@@ -85,7 +83,7 @@ def test_a_user_message_reaches_the_model_with_matching_notes(tmp_path):
 
     sessions = Sessions(memory_root=tmp_path / "memory")
     memory = Memory(tmp_path / "memory" / "assistant")
-    memory.write("pets", "The user's dog is called Biscuit.", "dog")
+    memory.save("The user's dog is called Biscuit.", "pets", "dog", replace=True)
     from core import db
 
     conn = db.connect(tmp_path / "a.db")

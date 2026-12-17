@@ -3,7 +3,7 @@ import time
 
 from core import db, registry, search
 from core.events import Event, Source
-from core.memory import Memory, system_prompt
+from core.memory_setup import Memory, system_prompt
 from llm.base import LLMBackend, Reply, ToolContext
 
 WINDOW_SECONDS = 30 * 60

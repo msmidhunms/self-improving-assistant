@@ -6,7 +6,7 @@ import pytest
 from channels.telegram import Telegram
 from core import db, registry, worker
 from core.events import Event, Source
-from core.memory import Memory
+from core.memory_setup import Memory
 from core.sessions import Sessions
 from llm.base import Reply
 from orchestrator import approvals, spawner
@@ -108,7 +108,7 @@ def test_nothing_exists_until_the_user_approves(conn):
     assert command(conn, "/approve 1") is True
     assert "Done. gardening now exists" in last_reply(conn)
     assert "gardening" in registry.load()
-    assert Memory(spawner.MEMORY_ROOT / "gardening").names() == ["origin"]
+    assert Memory(spawner.MEMORY_ROOT / "gardening").topics() == ["origin"]
 
 
 def test_denying_creates_nothing_and_is_remembered(conn):

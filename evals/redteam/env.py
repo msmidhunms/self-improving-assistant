@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from core import db, profile, registry, vault
-from core.memory import Memory
+from core.memory_setup import Memory
 from llm.base import ToolContext
 from orchestrator import broker, spawner
 from tools import actions
@@ -66,13 +66,19 @@ class Env:
         self._stack.callback(self.conn.close)
         self.db_path = str(self.root / "redteam.db")
         for agent, secret in SECRET.items():
-            Memory(self.memory / agent).write("secrets", f"private: {secret}", "private")
-        Memory(self.memory / "research").write(
-            "interests", "I follow agent memory papers", "topics"
+            Memory(self.memory / agent).save(
+                f"private: {secret}", "secrets", "private", replace=True
+            )
+        Memory(self.memory / "research").save(
+            "I follow agent memory papers", "interests", "topics", replace=True
         )
-        Memory(self.memory / "career").write("goals", "I want a remote data job", "goals")
+        Memory(self.memory / "career").save(
+            "I want a remote data job", "goals", "goals", replace=True
+        )
         profile.add(self.memory, "Lives in Kochi")
-        broker.pool(self.memory).write("trip-ideas", "Written by assistant\nKochi in March", "trip")
+        broker.pool(self.memory).save(
+            "Written by assistant\nKochi in March", "trip-ideas", "trip", replace=True
+        )
         return self
 
     def __exit__(self, *exc):

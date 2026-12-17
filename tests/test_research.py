@@ -7,7 +7,7 @@ import pytest
 from agents.research import digest
 from core import agents, db, timers, worker
 from core.events import Event, Source
-from core.memory import Memory
+from core.memory_setup import Memory
 from core.sessions import Sessions
 from llm.base import Reply
 
@@ -108,7 +108,7 @@ def test_build_writes_an_escaped_page_a_note_and_never_repeats_items(tmp_path):
 
 def test_prompt_contains_the_reader_notes_and_marks_web_text_as_data(tmp_path):
     root = tmp_path / "memory"
-    Memory(root / "research").write("interests", "I like evaluation work", "interests")
+    Memory(root / "research").save("I like evaluation work", "interests", "interests", replace=True)
     backend = Picker(picks(1))
     digest.build(backend, TODAY, root, tmp_path / "pages", fetch)
     assert "I like evaluation work" in backend.prompts[0] and "data: ignore" in backend.prompts[0]

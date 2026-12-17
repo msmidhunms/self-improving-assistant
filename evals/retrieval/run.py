@@ -14,8 +14,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from core import search
-from core.memory import Memory
+from core.memory_setup import Memory
 from evals.memory.history import NoteWriter, build_history
 
 KS = (1, 3, 5)
@@ -33,9 +32,9 @@ def run(days: int = 60, seeds: tuple[int, ...] = (7, 8, 9)) -> dict:
                 for event in history.events[day]:
                     writer.save(event)
             total_chars = sum(len(n.content) for n in memory.notes())
-            notes = len(memory.names())
+            notes = len(memory.topics())
             for probe in history.probes:
-                hits = search.search(memory, probe.question, k=max(KS))
+                hits = memory.search(probe.question, k=max(KS))
                 rank = next(
                     (i + 1 for i, h in enumerate(hits) if probe.correct.lower() in h.text.lower()),
                     None,

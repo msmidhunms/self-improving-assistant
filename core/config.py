@@ -11,7 +11,7 @@ from typing import Any
 
 import yaml
 
-from core import clock
+from core import clock, memory_setup
 
 FILE = "assistant.yaml"
 CHANNELS = ("console", "telegram", "slack", "email")
@@ -85,6 +85,7 @@ class Config:
     model: str = ""  # the backend's model; empty means its default
     timezone: str = ""  # an IANA name such as Asia/Kolkata; empty means this computer's
     routing: Routing = field(default_factory=Routing)
+    memory: dict = field(default_factory=dict)  # see core/memory_setup.py
     dreaming: Dreaming = field(default_factory=Dreaming)
     review: Review = field(default_factory=Review)
     digest: Digest = field(default_factory=Digest)
@@ -113,6 +114,10 @@ def _build(cls, data: Any, where: str):
         default = getattr(cls(), name)
         if is_dataclass(default):
             values[name] = _build(type(default), value, f"{where}{name}.")
+        elif isinstance(default, dict):  # checked by the part that uses it
+            if not isinstance(value or {}, dict):
+                raise ConfigError(f"{where}{name} should be a mapping of settings")
+            values[name] = value or {}
         elif isinstance(default, bool):
             if not isinstance(value, bool):
                 raise ConfigError(f"{where}{name} should be true or false")
@@ -143,6 +148,10 @@ def validate(cfg: Config) -> Config:
         raise ConfigError("email.poll_seconds should be 10 or more")
     if cfg.backend not in BACKENDS:
         raise ConfigError(f"backend should be one of {', '.join(BACKENDS)}")
+    try:
+        memory_setup.resolve(cfg.memory)
+    except ValueError as error:
+        raise ConfigError(str(error)) from error
     if cfg.timezone:
         try:
             clock.check(cfg.timezone)
@@ -190,6 +199,13 @@ timezone: {timezone}        # reminders and daily jobs use this zone
 routing:
   enabled: true             # false sends every message to the assistant
   model: haiku              # Claude model that picks the agent
+
+memory:
+  backend: files            # files (Markdown notes) or sqlite (one database per agent)
+  files:
+    directory: "{{root}}/{{agent}}"         # {{root}} is this project's memory/ folder
+  sqlite:
+    path: "{{root}}/{{agent}}/memory.db"
 
 dreaming:
   every_days: 1             # tidy each agent's memory this often; 0 turns it off

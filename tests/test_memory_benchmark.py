@@ -3,7 +3,7 @@ from collections import Counter
 
 import pytest
 
-from core.memory import INDEX_PROMPT_MAX_CHARS, Memory
+from core.memory_setup import INDEX_PROMPT_MAX_CHARS, Memory
 from evals.memory import run
 from evals.memory.history import (
     SLOTS,
@@ -65,7 +65,7 @@ def test_writer_makes_the_mess_dreaming_is_meant_to_fix(tmp_path):
     for day in range(1, 61):
         for event in history.events[day]:
             writer.save(event)
-    names = memory.names()
+    names = memory.topics()
     assert len(names) > 60  # many small notes
     assert any(name.startswith("user-") for name in names)  # same topic under another name
     assert any(name.startswith("city-2026") for name in names) or any(
@@ -79,7 +79,7 @@ def test_writer_makes_the_mess_dreaming_is_meant_to_fix(tmp_path):
 def test_reader_sees_only_what_the_cut_off_index_lists(tmp_path, monkeypatch):
     memory = Memory(tmp_path / "m")
     for name in ("aaa", "bbb", "ccc"):
-        memory.write(name, f"content of {name}", "summary " * 5)
+        memory.save(f"content of {name}", name, "summary " * 5, replace=True)
     monkeypatch.setattr(run, "INDEX_PROMPT_MAX_CHARS", 100)
     text, hidden = run.reader_context(memory)
     assert "content of aaa" in text and "content of ccc" not in text and hidden >= 1
@@ -112,15 +112,15 @@ def test_condition_pipeline_counts_dreams_tokens_and_grades(tmp_path):
 
 def test_notes_a_dream_rewrites_keep_the_simulated_date_not_the_real_one(tmp_path):
     memory = Memory(tmp_path / "m")
-    memory.write("old", "unchanged", "s")
-    memory.write("edited", "before", "s")
+    memory.save("unchanged", "old", "s", replace=True)
+    memory.save("before", "edited", "s", replace=True)
     stamp(memory, "old", 3)
     stamp(memory, "edited", 3)
     before = snapshot(memory)
 
-    memory.write("edited", "after", "s")  # a dream's write sets the real time
-    memory.write("merged", "new note", "s")
+    memory.save("after", "edited", "s", replace=True)  # a dream's write sets the real time
+    memory.save("new note", "merged", "s", replace=True)
     stamp_changed(memory, before, 40)
 
-    modified = {n.name: n.modified for n in memory.notes()}
+    modified = {n.topic: n.modified for n in memory.notes()}
     assert modified == {"old": day_date(3), "edited": day_date(40), "merged": day_date(40)}

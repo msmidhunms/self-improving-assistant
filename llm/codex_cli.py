@@ -15,7 +15,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from core import vault
+from core import memory_setup, vault
 from llm.base import Reply, ToolContext, stamp_time
 from llm.claude_cli import ROOT, SYSTEM_PROMPT
 
@@ -59,6 +59,7 @@ def _mcp_overrides(tools: ToolContext) -> list[str]:
         env["ASSISTANT_TOOLS"] = ",".join(tools.allowed)
     if tools.memory_dir:
         env["ASSISTANT_MEMORY_DIR"] = tools.memory_dir
+        env[memory_setup.ENV] = json.dumps(memory_setup.settings())
     prefix = "mcp_servers.assistant"
     return [
         "-c",

@@ -6,12 +6,11 @@ small talk. The writer is identical for every benchmark condition, so only dream
 Everything is seeded, so the same seed gives the same history.
 """
 
-import os
 import random
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
-from core.memory import Memory
+from core.memory_setup import Memory
 
 START = date(2026, 9, 1)
 
@@ -225,12 +224,11 @@ def day_date(day: int) -> date:
 
 def stamp(memory: Memory, name: str, day: int) -> None:
     """Make a note look as if it was last changed on a simulated day."""
-    when = datetime.combine(day_date(day), datetime.min.time()).timestamp() + 12 * 3600
-    os.utime(memory.directory / "notes" / f"{name}.md", (when, when))
+    memory.save(memory.read(name), name, replace=True, modified=day_date(day))
 
 
 def snapshot(memory: Memory) -> dict[str, str]:
-    return {note.name: note.content for note in memory.notes()}
+    return {note.topic: note.content for note in memory.notes()}
 
 
 def stamp_changed(memory: Memory, before: dict[str, str], day: int) -> None:
@@ -265,11 +263,11 @@ class NoteWriter:
             name = self.latest[event.topic]  # appended below the outdated line
         else:
             name = self._name(event.topic)
-        existing = self.memory.read(name) if name in self.memory.names() else ""
+        existing = self.memory.read(name) if name in self.memory.topics() else ""
         try:
-            self.memory.write(name, f"{existing}\n{line}".strip(), event.text[:100])
+            text = f"{existing}\n{line}".strip()
+            self.memory.save(text, name, event.text[:100], replace=True, modified=day)
         except ValueError:
             self.dropped += 1
             return
         self.latest[event.topic] = name
-        stamp(self.memory, name, event.day)

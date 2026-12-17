@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 
 from core import registry
-from core.memory import ROOT, Memory
+from core.memory_setup import ROOT, Memory
 
 SLUG = re.compile(r"[a-z][a-z0-9-]{1,30}")
 RESERVED = {"assistant", "approve", "deny", "agents", "help", "start", "spawned", "memory"}
@@ -93,5 +93,5 @@ def create(
 
     quoted = "\n".join(f"> {line}" for line in seed[:SEED_CHARS].splitlines())
     origin = f"Created on {today} because the user wrote:\n{quoted}\n\nPurpose: {role}\n"
-    Memory(memory_root / name).write("origin", origin, "why this agent exists")
+    Memory(memory_root / name).save(origin, "origin", "why this agent exists", replace=True)
     return target

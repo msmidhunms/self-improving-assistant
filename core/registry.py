@@ -9,7 +9,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from core.memory import ROOT
+from core.memory_setup import ROOT
 
 DEFAULT = "assistant"
 

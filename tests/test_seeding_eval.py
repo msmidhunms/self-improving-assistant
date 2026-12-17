@@ -1,7 +1,7 @@
 import pytest
 
 from core import profile, registry
-from core.memory import Memory
+from core.memory_setup import Memory
 from evals.seeding import run
 from evals.seeding.cases import PROFILE, TOPICS, Question
 from llm.base import Reply
@@ -73,7 +73,7 @@ def test_each_condition_builds_the_agent_with_exactly_what_it_should_have(tmp_pa
     seen = {}
     for condition in run.CONDITIONS:
         context, system = run.prepare(topic, condition, tmp_path / condition.replace(" ", "-"))
-        seen[condition] = (Memory(context.memory_dir).names(), system)
+        seen[condition] = (Memory(context.memory_dir).topics(), system)
         assert context.agent == topic.name and context.allowed == tuple(spawner.DEFAULT_TOOLS)
     assert seen["cold"][0] == [] and "Lives in Kochi" not in seen["cold"][1]
     assert (

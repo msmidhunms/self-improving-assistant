@@ -21,9 +21,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from core import clock, db, inbox, profile, registry, search, timers
+from core import clock, db, inbox, profile, registry, timers
 from core.events import Event, Source
-from core.memory import Memory
+from core.memory_setup import Memory
 from orchestrator import approvals, broker
 
 log = logging.getLogger(__name__)
@@ -171,13 +171,13 @@ class Dashboard:
     def memory_overview(self) -> dict:
         agents = []
         for name, info in sorted(registry.load().items()):
-            folder = self.memory_root / name / "notes"
-            count = len(list(folder.glob("*.md"))) if folder.exists() else 0
+            folder = self.memory_root / name
+            count = len(Memory(folder).topics()) if folder.exists() else 0
             agents.append({"name": name, "role": info.role, "notes": count, "status": info.status})
         return {
             "agents": agents,
             "profile": profile.read(self.memory_root),
-            "pool": [n.name for n in broker.pool(self.memory_root).notes()],
+            "pool": broker.pool(self.memory_root).topics(),
             "grants": [
                 {
                     "id": g["id"],
@@ -193,7 +193,7 @@ class Dashboard:
     def notes(self, agent: str) -> list[dict]:
         return [
             {
-                "name": n.name,
+                "name": n.topic,
                 "summary": n.summary,
                 "modified": str(n.modified),
                 "content": n.content,
@@ -202,8 +202,8 @@ class Dashboard:
         ]
 
     def search(self, agent: str, query: str) -> list[dict]:
-        hits = search.search(self._agent(agent), query, k=10)
-        return [{"note": h.note, "text": h.text, "score": h.score} for h in hits]
+        hits = self._agent(agent).search(query, k=10)
+        return [{"note": h.topic, "text": h.text, "score": h.score} for h in hits]
 
     def origin(self, agent: str, note: str) -> list[dict]:
         """Where a note came from: the agent's writes to it, and the message each answered."""
@@ -233,7 +233,7 @@ class Dashboard:
 
     def save_note(self, agent: str, note: str, content: str, summary: str) -> None:
         try:
-            self._agent(agent).write(note, content, summary or content.strip()[:100])
+            self._agent(agent).save(content, note, summary or content.strip()[:100], replace=True)
         except ValueError as error:
             raise Refused(HTTPStatus.BAD_REQUEST, str(error)) from error
         db.log_tool(

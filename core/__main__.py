@@ -14,8 +14,8 @@ from pathlib import Path
 from agents.research import digest
 from channels.console import Console
 from channels.telegram import Telegram
-from core import clock, config, db, doctor, dreaming, inbox, timers, vault, worker
-from core.memory import ROOT
+from core import clock, config, db, doctor, dreaming, inbox, memory_setup, timers, vault, worker
+from core.memory_setup import ROOT
 from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
 from llm.echo import Echo
@@ -284,6 +284,7 @@ def main(argv: list[str] | None = None) -> None:
     except config.ConfigError as error:
         sys.exit(f"Config: {error}")
     clock.set_zone(cfg.timezone or None)
+    memory_setup.configure(cfg.memory)
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
     vault.protect_logs()
     loaded = vault.load_into_environment()

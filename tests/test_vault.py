@@ -10,7 +10,7 @@ import pytest
 
 from core import db, profile, vault
 from core.events import Event, Source
-from core.memory import Memory
+from core.memory_setup import Memory
 from llm.base import ToolContext
 from tools import actions
 
@@ -161,7 +161,7 @@ def test_a_key_in_a_message_is_not_saved_in_the_inbox_or_the_outbox(conn):
 
 def test_notes_summaries_and_profile_facts_are_cleaned(tmp_path):
     memory = Memory(tmp_path / "m" / "career")
-    memory.write("keys", f"my key: {KEY}", f"holds {KEY}")
+    memory.save(f"my key: {KEY}", "keys", f"holds {KEY}", replace=True)
     assert KEY not in memory.read("keys") and KEY not in memory.index()
     profile.add(tmp_path / "m", f"the token is {TOKEN}")
     assert TOKEN not in " ".join(profile.read(tmp_path / "m"))
@@ -169,7 +169,7 @@ def test_notes_summaries_and_profile_facts_are_cleaned(tmp_path):
 
 def test_a_key_that_was_already_in_a_note_is_hidden_when_the_note_is_read(conn, tmp_path):
     memory = Memory(tmp_path / "m" / "career")
-    memory.write("keys", "placeholder", "k")
+    memory.save("placeholder", "keys", "k", replace=True)
     (memory.directory / "notes" / "keys.md").write_text(f"old note with {KEY}")  # written before
     ctx = ToolContext(str(tmp_path / "t.db"), "console", "1", 1, str(memory.directory), "career")
     assert KEY not in actions.call(ctx, "read_note", '{"name": "keys"}')

@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from core import vault
+from core import memory_setup, vault
 from llm.base import Reply, ToolContext, stamp_time
 
 ROOT = str(Path(__file__).parents[1])
@@ -86,4 +86,5 @@ def _mcp_config(tools: ToolContext) -> str:
         server["env"]["ASSISTANT_TOOLS"] = ",".join(tools.allowed)
     if tools.memory_dir:
         server["env"]["ASSISTANT_MEMORY_DIR"] = tools.memory_dir
+        server["env"][memory_setup.ENV] = json.dumps(memory_setup.settings())
     return json.dumps({"mcpServers": {"assistant": server}})

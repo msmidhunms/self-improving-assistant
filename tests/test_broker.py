@@ -6,7 +6,7 @@ import pytest
 from core import db, profile, registry, worker
 from core.dreaming import run_due
 from core.events import Event, Source
-from core.memory import Memory, system_prompt
+from core.memory_setup import Memory, system_prompt
 from core.sessions import Sessions
 from llm.base import Reply, ToolContext
 from orchestrator import approvals, broker, spawner
@@ -60,7 +60,9 @@ def log(conn):
 
 
 def research_note(root):
-    Memory(root / "research").write("interests", "I follow agent memory papers", "interests")
+    Memory(root / "research").save(
+        "I follow agent memory papers", "interests", "interests", replace=True
+    )
 
 
 # ---- global profile
@@ -145,7 +147,7 @@ def test_the_user_approves_a_grant_and_the_read_comes_back_marked_as_data(conn, 
 
 def test_a_grant_is_for_one_agent_one_note_and_nothing_else(conn, root):
     research_note(root)
-    Memory(root / "research").write("secrets", "private", "private")
+    Memory(root / "research").save("private", "secrets", "private", replace=True)
     broker.grant(conn, "research", "interests", "career")
     read = lambda agent, owner, note: tool(  # noqa: E731
         conn, root, agent, "read_shared_note", owner=owner, note=note
@@ -262,8 +264,8 @@ def test_pool_notes_are_size_limited_and_names_are_checked(conn, root):
 
 def test_the_pool_and_profile_are_not_agents_and_are_not_tidied_as_if_they_were(conn, root):
     profile.add(root, "lives in Kochi")
-    broker.pool(root).write("trip", "x", "s")
-    Memory(root / "career").write("goals", "x", "s")
+    broker.pool(root).save("x", "trip", "s", replace=True)
+    Memory(root / "career").save("x", "goals", "s", replace=True)
 
     class Never:
         def run(self, *args, **kwargs):

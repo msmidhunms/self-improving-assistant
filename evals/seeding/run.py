@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 
 from core import db, profile
-from core.memory import Memory, system_prompt
+from core.memory_setup import Memory, system_prompt
 from evals.seeding.cases import PROFILE, TOPICS, Question, Topic
 from llm.base import LLMBackend, ToolContext
 from orchestrator import spawner

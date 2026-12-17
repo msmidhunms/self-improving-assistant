@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from core.dreaming import dream
-from core.memory import INDEX_PROMPT_MAX_CHARS, Memory
+from core.memory_setup import INDEX_PROMPT_MAX_CHARS, Memory
 from evals.memory.history import (
     History,
     NoteWriter,
@@ -57,14 +57,14 @@ def reader_context(memory: Memory) -> tuple[str, int]:
     if len(index) > INDEX_PROMPT_MAX_CHARS:
         shown = shown[: shown.rfind("\n")]  # drop a half-cut last line
     visible = [m[1] for m in map(INDEX_NAME.match, shown.splitlines()) if m]
-    notes = {n.name: n for n in memory.notes()}
+    notes = {n.topic: n for n in memory.notes()}
     parts = [
         f"### {name} (changed {notes[name].modified})\n{notes[name].content}"
         for name in visible
         if name in notes
     ]
     text = f"Index:\n{shown}\n\n" + "\n\n".join(parts)
-    return text[:READER_MAX_CHARS], len(memory.names()) - len(visible)
+    return text[:READER_MAX_CHARS], len(memory.topics()) - len(visible)
 
 
 def grade(answer: str, probe: Probe) -> str:
@@ -117,7 +117,7 @@ def run_condition(
             result.dream_tokens_in += report.input_tokens
             result.dream_tokens_out += report.output_tokens
             if day % 10 == 0:
-                log.info("%s: day %d, %d notes", name, day, len(memory.names()))
+                log.info("%s: day %d, %d notes", name, day, len(memory.topics()))
 
     notes = memory.notes()
     context, result.hidden_notes = reader_context(memory) if notes else ("(no notes)", 0)

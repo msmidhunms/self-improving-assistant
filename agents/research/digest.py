@@ -17,7 +17,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from core import db
-from core.memory import ROOT, Memory
+from core.memory_setup import ROOT, Memory
 from llm.ask import ask_json
 from llm.base import LLMBackend
 
@@ -200,7 +200,7 @@ def _check(plan: dict, count: int, top_n: int) -> list[tuple[int, float, str]]:
 def rank(backend: LLMBackend, items: list[Item], memory: Memory, today: date, top_n: int) -> Digest:
     instructions = (AGENT_DIR / "instructions.md").read_text().strip()
     notes = "\n\n".join(
-        f"## {n.name}\n{n.content}" for n in memory.notes() if n.name != "latest-digest"
+        f"## {n.topic}\n{n.content}" for n in memory.notes() if n.topic != "latest-digest"
     )
     shown = [
         {"id": str(number), "source": i.source, "title": i.title, "text": i.summary}
@@ -316,7 +316,9 @@ def build(
 
     pages_dir.mkdir(parents=True, exist_ok=True)
     (pages_dir / f"digest-{today}.html").write_text(render_html(digest))
-    memory.write("latest-digest", render_text(digest), f"what the {today} digest contained")
+    memory.save(
+        render_text(digest), "latest-digest", f"what the {today} digest contained", replace=True
+    )
     seen.update({p.item.url: today.isoformat() for p in digest.picks})
     seen_path.write_text(json.dumps(seen))
     return digest

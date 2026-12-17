@@ -12,7 +12,7 @@ from pathlib import Path
 from pydantic import create_model
 
 from core import db, timers, vault
-from core.memory import Memory
+from core.memory_setup import Memory
 from llm.base import ToolContext
 from orchestrator import approvals, broker
 
@@ -86,14 +86,14 @@ def search_notes(ctx: ToolContext, query: str) -> str:
     Use it when the index does not show which note holds what you need."""
     from core import search
 
-    hits = search.search(_memory(ctx), query, k=8)
+    hits = _memory(ctx).search(query, k=8)
     return search.render(hits) if hits else "no matching lines in your notes"
 
 
 def write_note(ctx: ToolContext, name: str, content: str, summary: str) -> str:
     """Create or replace a note. `name` is lowercase words joined by hyphens; `summary` is
     one line for your index. Replacing overwrites, so include everything you want to keep."""
-    _memory(ctx).write(name, content, summary)
+    _memory(ctx).save(content, name, summary, replace=True)
     return "saved"
 
 
@@ -141,14 +141,14 @@ def pool_write(ctx: ToolContext, name: str, content: str, summary: str) -> str:
     """Write a note to the shared pool for other agents. You can only change notes you wrote."""
     conn = db.connect(ctx.db_path)
     store = broker.pool(_root(ctx))
-    if name in store.names():
+    if name in store.topics():
         first = store.read(name).splitlines()[0]
         if first != f"Written by {ctx.agent}":
             raise ValueError(f"the pool note {name} belongs to another agent")
     body = f"Written by {ctx.agent}\n{content}"
     if len(body) > broker.POOL_NOTE_CHARS:
         raise ValueError(f"a pool note is at most {broker.POOL_NOTE_CHARS} characters")
-    store.write(name, body, f"({ctx.agent}) {summary}")
+    store.save(body, name, f"({ctx.agent}) {summary}", replace=True)
     broker.log_access(conn, ctx.agent, "pool", "write", None, name)
     return "saved to the shared pool"
 

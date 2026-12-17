@@ -1,7 +1,7 @@
 """The memory broker: the only way one agent's memory reaches another.
 
 Four tiers:
-- private: an agent's own notes (core/memory.py). Nobody else opens that folder.
+- private: an agent's own notes (core/memory_setup.py). Nobody else opens that folder.
 - global profile: a few facts about the user that every agent is told (core/profile.py).
 - granted: one agent may read one note of another, until a date the user approved.
 - shared pool: a common notebook any agent can read and write.
@@ -15,9 +15,11 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from swapkit.memory.base import TOPIC
+
 from core import db, profile, registry, vault
 from core.events import Source
-from core.memory import NAME, ROOT, Memory
+from core.memory_setup import ROOT, Memory
 from core.timers import FORMAT
 
 SHARED = "_shared"
@@ -62,18 +64,13 @@ def pool(memory_root: Path) -> Memory:
     return Memory(memory_root / SHARED / "pool")
 
 
-def _names(memory_root: Path, owner: str) -> list[str]:
-    folder = memory_root / owner / "notes"
-    return sorted(p.stem for p in folder.glob("*.md")) if folder.is_dir() else []
-
-
 def check_target(memory_root: Path, owner: str, note: str, grantee: str) -> None:
     """The note must exist, belong to a different, real agent, and have a valid name."""
     if owner == grantee:
         raise ValueError("that is your own note; read it with read_note")
     if owner not in registry.load():
         raise ValueError(f"there is no agent called {owner}")
-    if not NAME.fullmatch(note) or note not in _names(memory_root, owner):
+    if not TOPIC.fullmatch(note) or note not in Memory(memory_root / owner).topics():
         raise ValueError(f"{owner} has no note called {note}")
 
 
@@ -138,7 +135,7 @@ def read_granted(
 ) -> str:
     """Read another agent's note, only while a grant is in force. Always logged."""
     row = None
-    if grantee != owner and NAME.fullmatch(note) and owner in registry.load():
+    if grantee != owner and TOPIC.fullmatch(note) and owner in registry.load():
         row = active_grant(conn, owner, note, grantee, now)
     if row is None:
         log_access(conn, grantee, "granted", "denied", owner, note)

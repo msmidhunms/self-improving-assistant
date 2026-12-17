@@ -9,7 +9,7 @@ import pytest
 
 from core import db, timers, worker
 from core.events import Event, Source
-from core.memory import Memory
+from core.memory_setup import Memory
 from core.sessions import Sessions
 from llm.echo import Echo
 from web import dashboard
@@ -169,7 +169,9 @@ def test_an_answered_request_cannot_be_answered_again(site):
 
 
 def test_notes_can_be_listed_searched_edited_and_forgotten(site):
-    Memory(site.memory_root / "assistant").write("pets", "The dog is called Biscuit.", "dog")
+    Memory(site.memory_root / "assistant").save(
+        "The dog is called Biscuit.", "pets", "dog", replace=True
+    )
     _, overview, _ = site("GET", "/api/memory")
     assert {"name": "assistant", "notes": 1}.items() <= next(
         a for a in overview["agents"] if a["name"] == "assistant"
@@ -208,7 +210,7 @@ def test_unknown_agents_and_bad_names_are_refused(site):
 
 
 def test_where_a_note_came_from_shows_the_message_that_led_to_it(site):
-    Memory(site.memory_root / "assistant").write("pets", "Dog: Biscuit.", "dog")
+    Memory(site.memory_root / "assistant").save("Dog: Biscuit.", "pets", "dog", replace=True)
     conn = db.connect(site.db_path)
     event = db.add_event(conn, Event(Source.USER, "my dog is Biscuit", "telegram", "42"))
     db.log_tool(conn, "assistant", event, "write_note", {"name": "pets", "content": "..."}, "ok")
