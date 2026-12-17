@@ -95,6 +95,103 @@ def _telegram(cfg: config.Config, call: Callable[[str], dict] | None) -> list[Ch
     return checks
 
 
+def _slack(cfg: config.Config, call: Callable[[str], dict] | None) -> list[Check]:
+    bot = os.environ.get(cfg.slack.bot_token_env, "").strip()
+    app = os.environ.get(cfg.slack.app_token_env, "").strip()
+    checks = []
+    for name, value, prefix in (
+        (cfg.slack.bot_token_env, bot, "xoxb-"),
+        (cfg.slack.app_token_env, app, "xapp-"),
+    ):
+        if not value:
+            checks.append(
+                Check("slack", False, f"no {name}: uv run python -m web.keys --set {name}")
+            )
+        elif not value.startswith(prefix):
+            checks.append(Check("slack", False, f"{name} should start with {prefix}"))
+    if cfg.slack.allowed_users:
+        checks.append(Check("slack users", True, f"answers {len(cfg.slack.allowed_users)} user(s)"))
+    else:
+        checks.append(
+            Check("slack users", False, "slack.allowed_users is empty: nobody is answered")
+        )
+    if call and bot.startswith("xoxb-") and not any(c.name == "slack" for c in checks):
+        try:
+            me = call(bot)
+            checks.insert(
+                0, Check("slack", True, f"bot {me.get('user', '?')} in {me.get('team', '?')}")
+            )
+        except Exception as error:
+            message = vault.redact(str(error)).replace(bot, "<token>")
+            checks.insert(0, Check("slack", False, f"token rejected or unreachable: {message}"))
+    return checks
+
+
+def _slack_auth(token: str) -> dict:
+    from slack_sdk import WebClient
+
+    return dict(WebClient(token=token).auth_test().data)
+
+
+def _email(cfg: config.Config, login: Callable[[config.Email, str], None] | None) -> list[Check]:
+    mail = cfg.email
+    missing = [f"email.{n}" for n in ("address", "imap_host", "smtp_host") if not getattr(mail, n)]
+    if missing:
+        return [Check("email", False, f"set {', '.join(missing)}")]
+    password = os.environ.get(mail.password_env, "").strip()
+    if not password:
+        return [
+            Check(
+                "email",
+                False,
+                f"no {mail.password_env}: uv run python -m web.keys --set {mail.password_env}",
+            )
+        ]
+    checks = []
+    if mail.allowed_senders:
+        checks.append(Check("email senders", True, ", ".join(mail.allowed_senders)))
+    else:
+        checks.append(
+            Check("email senders", False, "email.allowed_senders is empty: nobody is answered")
+        )
+    if not mail.require_authenticated:
+        checks.append(
+            Check(
+                "email senders",
+                True,
+                "require_authenticated is off: a faked From is accepted",
+                True,
+            )
+        )
+    if login:
+        try:
+            login(mail, password)
+            checks.insert(
+                0, Check("email", True, f"{mail.address} via {mail.imap_host} and {mail.smtp_host}")
+            )
+        except Exception as error:
+            message = vault.redact(str(error)).replace(password, "<password>")
+            checks.insert(0, Check("email", False, f"login failed: {message}"))
+    return checks
+
+
+def _email_login(mail: config.Email, password: str) -> None:
+    from channels.mail import Email, Settings
+
+    Email(
+        Settings(
+            mail.address,
+            password,
+            mail.imap_host,
+            mail.smtp_host,
+            set(),
+            mail.username,
+            mail.imap_port,
+            mail.smtp_port,
+        )
+    ).check()
+
+
 def allowed_chats(cfg: config.Config) -> set[str]:
     """The config's chats plus TELEGRAM_ALLOWED_CHAT_IDS, which older setups use."""
     from_env = os.environ.get("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",")
@@ -111,6 +208,8 @@ def run(
     path: str | None = None,
     db_path: str = "assistant.db",
     telegram_call: Callable[[str], dict] | None = _get_me,
+    slack_call: Callable[[str], dict] | None = _slack_auth,
+    email_login: Callable[[config.Email, str], None] | None = _email_login,
 ) -> list[Check]:
     try:
         cfg = config.load(path)
@@ -127,8 +226,14 @@ def run(
         local = clock.zone()
         checks.append(Check("time zone", True, f"{local} (this computer's; set timezone)", True))
     checks.append(_backend(cfg))
-    if cfg.channel == "telegram":
+    active = config.active_channels(cfg)
+    checks.append(Check("channels", True, ", ".join(active)))
+    if "telegram" in active:
         checks += _telegram(cfg, telegram_call)
+    if "slack" in active:
+        checks += _slack(cfg, slack_call)
+    if "email" in active:
+        checks += _email(cfg, email_login)
     names = sorted(agents.available())
     checks.append(Check("agents", bool(names), ", ".join(names) or "no agents/*/agent.json"))
     try:

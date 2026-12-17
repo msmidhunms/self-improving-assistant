@@ -55,6 +55,72 @@ def telegram_from_config(cfg: config.Config) -> Telegram:
     return channel
 
 
+def _secret(name: str, setting: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        sys.exit(
+            f"Set {name} for {setting}, ideally in the vault:"
+            f" uv run python -m web.keys --set {name}"
+        )
+    return value
+
+
+def slack_from_config(cfg: config.Config):
+    from channels.slack import Slack
+
+    if not cfg.slack.allowed_users:
+        sys.exit(
+            "slack.allowed_users is empty: list your Slack member id (see docs/usage.md#slack)."
+        )
+    bot = _secret(cfg.slack.bot_token_env, "Slack")
+    app = _secret(cfg.slack.app_token_env, "Slack Socket Mode")
+    try:
+        return Slack.connect(bot, app, set(cfg.slack.allowed_users))
+    except Exception as error:
+        sys.exit(f"Could not connect to Slack: {vault.redact(str(error))}")
+
+
+def email_from_config(cfg: config.Config):
+    from channels.mail import Email, Settings
+
+    mail = cfg.email
+    missing = [n for n in ("address", "imap_host", "smtp_host") if not getattr(mail, n)]
+    if missing:
+        sys.exit(f"Set email.{', email.'.join(missing)} in assistant.yaml (docs/usage.md#email).")
+    if not mail.allowed_senders:
+        sys.exit("email.allowed_senders is empty: list your own address.")
+    channel = Email(
+        Settings(
+            address=mail.address,
+            password=_secret(mail.password_env, "email"),
+            imap_host=mail.imap_host,
+            smtp_host=mail.smtp_host,
+            allowed_senders=set(mail.allowed_senders),
+            username=mail.username,
+            imap_port=mail.imap_port,
+            smtp_port=mail.smtp_port,
+            folder=mail.folder,
+            require_authenticated=mail.require_authenticated,
+            poll_seconds=mail.poll_seconds,
+        )
+    )
+    try:
+        channel.check()
+    except Exception as error:
+        sys.exit(f"Could not log in to the mailbox: {vault.redact(str(error))}")
+    return channel
+
+
+def build_channels(cfg: config.Config) -> list:
+    makers = {
+        "console": lambda: Console(),
+        "telegram": lambda: telegram_from_config(cfg),
+        "slack": lambda: slack_from_config(cfg),
+        "email": lambda: email_from_config(cfg),
+    }
+    return [makers[name]() for name in config.active_channels(cfg)]
+
+
 def receive_loop(db_path: str, channel, stop: threading.Event) -> None:
     conn = db.connect(db_path)
     while not stop.is_set():
@@ -151,7 +217,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--config", help=f"settings file; default {config.FILE} if it exists")
     parser.add_argument("--force", action="store_true", help="init: replace an existing file")
-    parser.add_argument("--channel", choices=config.CHANNELS)
+    parser.add_argument(
+        "--channel", help=f"one or several, comma-separated: {', '.join(config.CHANNELS)}"
+    )
     parser.add_argument("--backend", choices=config.BACKENDS)
     parser.add_argument("--model", help="the backend's model")
     parser.add_argument("--timezone", help="IANA name such as Asia/Kolkata")
@@ -169,7 +237,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def with_flags(cfg: config.Config, args: argparse.Namespace) -> config.Config:
     """The config with any flag given on the command line put on top."""
     for flag, target, name in (
-        ("channel", cfg, "channel"),
         ("backend", cfg, "backend"),
         ("model", cfg, "model"),
         ("timezone", cfg, "timezone"),
@@ -182,6 +249,8 @@ def with_flags(cfg: config.Config, args: argparse.Namespace) -> config.Config:
         value = getattr(args, flag)
         if value is not None:
             setattr(target, name, value)
+    if args.channel:
+        cfg.channels = [name.strip() for name in args.channel.split(",") if name.strip()]
     if args.no_routing:
         cfg.routing.enabled = False
     if os.environ.get("DIGEST_BASE_URL") and not cfg.digest.base_url:
@@ -228,7 +297,7 @@ def main(argv: list[str] | None = None) -> None:
     except BlockingIOError:
         sys.exit("The assistant is already running in this folder.")
 
-    channel = telegram_from_config(cfg) if cfg.channel == "telegram" else Console()
+    channels = build_channels(cfg)
     backend, sessions = make_backend(cfg), Sessions(memory_root=ROOT / "memory")
     modelled = cfg.backend != "echo"
     router = (
@@ -245,8 +314,14 @@ def main(argv: list[str] | None = None) -> None:
         server = start_dashboard(cfg)
         if server and not cfg.digest.base_url:
             cfg.digest.base_url = f"http://{cfg.web.host}:{server.server_address[1]}"
-    start(receive_loop, "assistant.db", channel, stop)
-    outbound = start(outbound_loop, "assistant.db", channel, extra, stop)
+    outbound = []
+    for index, channel in enumerate(channels):
+        start(receive_loop, "assistant.db", channel, stop)
+        # the first channel's loop also fires the dashboard's timers
+        outbound.append(
+            start(outbound_loop, "assistant.db", channel, extra if index == 0 else (), stop)
+        )
+    logging.info("listening on %s", ", ".join(c.name for c in channels))
     if cfg.dreaming.every_days > 0 and cfg.dreaming.hour >= 0 and modelled:
         start(dream_loop, make_backend(cfg), cfg.dreaming.every_days, cfg.dreaming.hour, stop)
     if cfg.review.hour >= 0 and modelled and router:
@@ -256,7 +331,7 @@ def main(argv: list[str] | None = None) -> None:
         start(
             digest_loop,
             make_backend(cfg),
-            channel,
+            channels[0],  # the digest goes to the first channel's own chats
             cfg.digest.hour,
             cfg.digest.base_url or None,
             stop,
@@ -270,8 +345,10 @@ def main(argv: list[str] | None = None) -> None:
             if stopping:
                 break
             stop.wait(0.2)
-        outbound.join()
-        worker.deliver(conn, channel)
+        for loop in outbound:
+            loop.join()
+        for channel in channels:
+            worker.deliver(conn, channel)
         print()
     except KeyboardInterrupt:
         print()

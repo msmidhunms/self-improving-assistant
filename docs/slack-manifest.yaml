@@ -1,0 +1,31 @@
+# Paste this at https://api.slack.com/apps -> Create New App -> From a manifest.
+# It asks only for what the assistant uses: direct messages, mentions and buttons,
+# over Socket Mode, so nothing on your computer has to be reachable from the internet.
+display_information:
+  name: Assistant
+  description: My self-improving personal assistant
+features:
+  app_home:
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+  bot_user:
+    display_name: assistant
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read  # answer "@assistant ..." in a channel it was added to
+      - chat:write         # send replies
+      - im:history         # read your direct messages to it
+      - im:read
+      - im:write           # open a direct message for reminders and the digest
+settings:
+  event_subscriptions:
+    bot_events:
+      - app_mention
+      - message.im
+  interactivity:
+    is_enabled: true       # the Allow and Deny buttons
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false
