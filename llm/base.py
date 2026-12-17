@@ -1,6 +1,7 @@
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Protocol
+
+from core import clock
 
 
 @dataclass(frozen=True)
@@ -17,9 +18,9 @@ class ToolContext:
 
 
 def stamp_time(prompt: str) -> str:
-    """Prefix the local time, which the model needs to set reminders. Not in the system
-    prompt, because a resumed session keeps its first one."""
-    now = datetime.now().astimezone().strftime("%A %Y-%m-%d %H:%M %Z")
+    """Prefix the user's local time, which the model needs to set reminders. Not in the
+    system prompt, because a resumed session keeps its first one."""
+    now = clock.now().strftime("%A %Y-%m-%d %H:%M %Z")
     return f"[Current local time: {now}]\n{prompt}"
 
 
