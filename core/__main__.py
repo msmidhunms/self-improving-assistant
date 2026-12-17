@@ -1,4 +1,7 @@
-"""Run the assistant: `uv run python -m core [--channel telegram] [--backend claude]`."""
+"""Run the assistant: `uv run python -m core [run | init | doctor] [--config FILE] [flags]`.
+
+Settings come from `assistant.yaml` (see core/config.py); a flag overrides the file.
+"""
 
 import argparse
 import fcntl
@@ -6,41 +9,49 @@ import logging
 import os
 import sys
 import threading
-from dataclasses import replace
-from datetime import datetime
+from pathlib import Path
 
 from agents.research import digest
 from channels.console import Console
 from channels.telegram import Telegram
-from core import agents, db, dreaming, timers, vault, worker
+from core import clock, config, db, doctor, dreaming, inbox, timers, vault, worker
 from core.memory import ROOT
 from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
 from llm.echo import Echo
 from llm.openai_compat import OpenAICompat
-from orchestrator import approvals, broker, topic_review
+from orchestrator import approvals, topic_review
 from orchestrator.router import Router
+from web import dashboard
 
-DREAM_HOUR = 3
-KEY_NOTICE = (
-    "That message had something that looks like a secret key in it, so I removed the key before "
-    "saving anything. Put keys in the vault instead: uv run python -m web.keys"
-)
 BACKENDS = {"echo": Echo, "claude": ClaudeCLI, "openai": OpenAICompat}
 
 
-def telegram_from_env() -> Telegram:
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+def make_backend(cfg: config.Config, model: str | None = None):
+    """The model backend the config names. `model` overrides the config's, for Claude."""
+    if cfg.backend == "claude":
+        return ClaudeCLI(model or cfg.model or "sonnet")
+    if cfg.backend == "codex":
+        from llm.codex_cli import CodexCLI
+
+        return CodexCLI(cfg.model or None)
+    backend = BACKENDS[cfg.backend]()
+    if cfg.backend == "openai" and cfg.model:
+        backend.model = cfg.model
+    return backend
+
+
+def telegram_from_config(cfg: config.Config) -> Telegram:
+    token = os.environ.get(cfg.telegram.token_env, "").strip()
     if not token:
-        sys.exit("Set TELEGRAM_BOT_TOKEN (see docs/usage.md).")
-    allowed = os.environ.get("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",")
-    channel = Telegram(token, {chat_id.strip() for chat_id in allowed if chat_id.strip()})
+        sys.exit(f"Set {cfg.telegram.token_env}, ideally in the vault (see docs/usage.md).")
+    channel = Telegram(token, doctor.allowed_chats(cfg))
     try:
         channel.call("getMe")  # fail now on a bad token rather than retrying forever
     except OSError as error:
         sys.exit(f"Could not reach Telegram: {error}")
     if not channel.allowed:
-        logging.warning("TELEGRAM_ALLOWED_CHAT_IDS is empty: all messages will be ignored")
+        logging.warning("telegram.allowed_chats is empty: all messages will be ignored")
     return channel
 
 
@@ -48,40 +59,36 @@ def receive_loop(db_path: str, channel, stop: threading.Event) -> None:
     conn = db.connect(db_path)
     while not stop.is_set():
         for event in channel.receive():
-            clean = vault.redact(event.text)
-            if clean != event.text:  # a key pasted into the chat is never saved
-                event = replace(event, text=clean)
-                db.queue_reply(conn, event.channel, event.chat_id, KEY_NOTICE)
-            if not (approvals.handle_command(conn, event) or broker.handle_command(conn, event)):
-                db.add_event(conn, agents.route(event, agents.available()))
+            inbox.accept(conn, event)
 
 
-def outbound_loop(db_path: str, channel, stop: threading.Event) -> None:
-    """Fire due timers and send replies, also while a model run is in progress."""
+def outbound_loop(db_path: str, channel, extra: tuple[str, ...], stop: threading.Event) -> None:
+    """Fire due timers and send replies, also while a model run is in progress.
+    `extra` names channels whose replies are collected elsewhere (the dashboard)."""
     conn = db.connect(db_path)
     while not stop.is_set():
-        timers.fire_due(conn, channel.name)
+        for name in (channel.name, *extra):
+            timers.fire_due(conn, name)
         approvals.expire_due(conn)
         delivered = worker.deliver(conn, channel)
         stop.wait(0.5 if delivered else 5)
 
 
-def dream_loop(backend, every_days: int, stop: threading.Event) -> None:
-    """Dream for each agent once its day comes, after DREAM_HOUR local time."""
+def dream_loop(backend, every_days: int, hour: int, stop: threading.Event) -> None:
+    """Dream for each agent once its day comes, after `hour` in the user's time zone."""
     while not stop.is_set():
-        now = datetime.now()
-        if now.hour >= DREAM_HOUR:
+        now = clock.now()
+        if now.hour >= hour:
             for agent, report in dreaming.run_due(backend, now.date(), every_days).items():
                 logging.info("dreamed %s: %s", agent, report)
         stop.wait(300)
 
 
-def digest_loop(backend, channel, hour: int, stop: threading.Event) -> None:
-    """Send the research digest once a day, after `hour` local time."""
+def digest_loop(backend, channel, hour: int, base_url, stop: threading.Event) -> None:
+    """Send the research digest once a day, after `hour` in the user's time zone."""
     conn = db.connect("assistant.db")
-    base_url = os.environ.get("DIGEST_BASE_URL")
     while not stop.is_set():
-        now = datetime.now()
+        now = clock.now()
         if now.hour >= hour:
             try:
                 if digest.run_due(backend, channel, conn, now.date(), base_url):
@@ -95,7 +102,7 @@ def review_loop(backend, hour: int, stop: threading.Event) -> None:
     """Once a day after `hour`, look for a topic the user keeps coming back to."""
     conn = db.connect("assistant.db")
     while not stop.is_set():
-        if datetime.now().hour >= hour:
+        if clock.now().hour >= hour:
             try:
                 offers = topic_review.run_due(conn, backend)
                 if offers:
@@ -103,6 +110,18 @@ def review_loop(backend, hour: int, stop: threading.Event) -> None:
             except Exception:
                 logging.exception("topic review failed; will retry")
         stop.wait(300)
+
+
+def start_dashboard(cfg: config.Config):
+    """Serve the dashboard in the background; None if the port is taken."""
+    try:
+        server = dashboard.make_server("assistant.db", ROOT / "memory", cfg.web.host, cfg.web.port)
+    except OSError as error:
+        logging.warning("dashboard not started on port %s: %s", cfg.web.port, error)
+        return None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    logging.info("dashboard: http://%s:%s/", cfg.web.host, server.server_address[1])
+    return server
 
 
 def start(loop, *args) -> threading.Thread:
@@ -121,19 +140,81 @@ def start(loop, *args) -> threading.Thread:
     return thread
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--channel", choices=["console", "telegram"], default="console")
-    parser.add_argument("--backend", choices=BACKENDS, default="echo")
-    parser.add_argument("--dream-every", type=int, default=1, help="days; 0 turns dreaming off")
-    parser.add_argument("--router-model", default="haiku", help="Claude model that routes")
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="python -m core")
+    parser.add_argument(
+        "command",
+        nargs="?",
+        default="run",
+        choices=["run", "init", "doctor"],
+        help="run the assistant (default), write assistant.yaml, or check the setup",
+    )
+    parser.add_argument("--config", help=f"settings file; default {config.FILE} if it exists")
+    parser.add_argument("--force", action="store_true", help="init: replace an existing file")
+    parser.add_argument("--channel", choices=config.CHANNELS)
+    parser.add_argument("--backend", choices=config.BACKENDS)
+    parser.add_argument("--model", help="the backend's model")
+    parser.add_argument("--timezone", help="IANA name such as Asia/Kolkata")
+    parser.add_argument("--dream-every", type=int, help="days; 0 turns dreaming off")
+    parser.add_argument("--router-model", help="Claude model that routes")
     parser.add_argument(
         "--no-routing", action="store_true", help="every message goes to the assistant"
     )
-    parser.add_argument("--review-hour", type=int, default=4, help="local hour; -1 turns it off")
-    parser.add_argument("--review-model", default="haiku", help="Claude model for the daily review")
-    parser.add_argument("--digest-hour", type=int, default=7, help="local hour; -1 turns it off")
-    args = parser.parse_args()
+    parser.add_argument("--review-hour", type=int, help="hour; -1 turns it off")
+    parser.add_argument("--review-model", help="Claude model for the daily review")
+    parser.add_argument("--digest-hour", type=int, help="hour; -1 turns it off")
+    return parser.parse_args(argv)
+
+
+def with_flags(cfg: config.Config, args: argparse.Namespace) -> config.Config:
+    """The config with any flag given on the command line put on top."""
+    for flag, target, name in (
+        ("channel", cfg, "channel"),
+        ("backend", cfg, "backend"),
+        ("model", cfg, "model"),
+        ("timezone", cfg, "timezone"),
+        ("dream_every", cfg.dreaming, "every_days"),
+        ("router_model", cfg.routing, "model"),
+        ("review_hour", cfg.review, "hour"),
+        ("review_model", cfg.review, "model"),
+        ("digest_hour", cfg.digest, "hour"),
+    ):
+        value = getattr(args, flag)
+        if value is not None:
+            setattr(target, name, value)
+    if args.no_routing:
+        cfg.routing.enabled = False
+    if os.environ.get("DIGEST_BASE_URL") and not cfg.digest.base_url:
+        cfg.digest.base_url = os.environ["DIGEST_BASE_URL"]  # older setups
+    return config.validate(cfg)
+
+
+def init(args: argparse.Namespace) -> None:
+    target = Path(args.config or config.FILE)
+    if target.exists() and not args.force:
+        sys.exit(f"{target} already exists; add --force to replace it.")
+    text = config.template(
+        channel=args.channel or "console",
+        backend=args.backend or "echo",
+        timezone=args.timezone or clock.system_name(),
+    )
+    target.write_text(text, encoding="utf-8")
+    print(f"Wrote {target}. Edit it, then check it with: uv run python -m core doctor")
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    if args.command == "init":
+        return init(args)
+    if args.command == "doctor":
+        text, ok = doctor.report(doctor.run(args.config))
+        print(text)
+        sys.exit(0 if ok else 1)
+    try:
+        cfg = with_flags(config.load(args.config), args)
+    except config.ConfigError as error:
+        sys.exit(f"Config: {error}")
+    clock.set_zone(cfg.timezone or None)
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
     vault.protect_logs()
     loaded = vault.load_into_environment()
@@ -147,25 +228,39 @@ def main() -> None:
     except BlockingIOError:
         sys.exit("The assistant is already running in this folder.")
 
-    channel = telegram_from_env() if args.channel == "telegram" else Console()
-    backend, sessions = BACKENDS[args.backend](), Sessions(memory_root=ROOT / "memory")
+    channel = telegram_from_config(cfg) if cfg.channel == "telegram" else Console()
+    backend, sessions = make_backend(cfg), Sessions(memory_root=ROOT / "memory")
+    modelled = cfg.backend != "echo"
     router = (
-        None
-        if args.no_routing or args.backend == "echo"
-        else Router(ClaudeCLI(args.router_model) if args.backend == "claude" else backend)
+        Router(make_backend(cfg, cfg.routing.model) if cfg.backend == "claude" else backend)
+        if cfg.routing.enabled and modelled
+        else None
     )
     conn = db.connect("assistant.db")
     db.recover(conn)
     stop = threading.Event()
+    extra: tuple[str, ...] = ()
+    if cfg.web.enabled:
+        extra = (dashboard.CHANNEL,)
+        server = start_dashboard(cfg)
+        if server and not cfg.digest.base_url:
+            cfg.digest.base_url = f"http://{cfg.web.host}:{server.server_address[1]}"
     start(receive_loop, "assistant.db", channel, stop)
-    outbound = start(outbound_loop, "assistant.db", channel, stop)
-    if args.dream_every > 0 and args.backend != "echo":
-        start(dream_loop, BACKENDS[args.backend](), args.dream_every, stop)
-    if args.review_hour >= 0 and args.backend != "echo" and router:
-        reviewer = ClaudeCLI(args.review_model) if args.backend == "claude" else backend
-        start(review_loop, reviewer, args.review_hour, stop)
-    if args.digest_hour >= 0 and args.backend != "echo":
-        start(digest_loop, BACKENDS[args.backend](), channel, args.digest_hour, stop)
+    outbound = start(outbound_loop, "assistant.db", channel, extra, stop)
+    if cfg.dreaming.every_days > 0 and cfg.dreaming.hour >= 0 and modelled:
+        start(dream_loop, make_backend(cfg), cfg.dreaming.every_days, cfg.dreaming.hour, stop)
+    if cfg.review.hour >= 0 and modelled and router:
+        reviewer = make_backend(cfg, cfg.review.model) if cfg.backend == "claude" else backend
+        start(review_loop, reviewer, cfg.review.hour, stop)
+    if cfg.digest.hour >= 0 and modelled:
+        start(
+            digest_loop,
+            make_backend(cfg),
+            channel,
+            cfg.digest.hour,
+            cfg.digest.base_url or None,
+            stop,
+        )
     try:
         while True:
             stopping = stop.is_set()

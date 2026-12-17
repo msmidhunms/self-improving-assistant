@@ -1,11 +1,11 @@
-"""One-off follow-ups and cron schedules. Cron is in local time, storage in UTC."""
+"""One-off follow-ups and cron schedules. Cron is in the user's time zone, storage in UTC."""
 
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
 from croniter import croniter
 
-from core import vault
+from core import clock, vault
 from core.events import Source
 
 FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -19,8 +19,20 @@ def _utc_now() -> datetime:
 
 
 def _next_run(cron: str, after: datetime) -> datetime:
-    local = after.astimezone().replace(tzinfo=None)
-    return croniter(cron, local).get_next(datetime).astimezone(UTC)
+    """The next firing after `after`, read as wall-clock time in the user's zone.
+
+    Stepping in wall-clock time keeps "every day at 09:00" at 09:00 across a clock change.
+    A time the clocks skip (02:30 on the spring change) fires an hour later, and a time
+    that happens twice (02:30 on the autumn change) fires only the first time.
+    """
+    zone = clock.zone()
+    wall = after.astimezone(zone).replace(tzinfo=None)
+    firings = croniter(cron, wall)
+    while True:
+        # fold=0: a repeated time is its first occurrence, a skipped one maps past the jump
+        utc = firings.get_next(datetime).replace(tzinfo=zone, fold=0).astimezone(UTC)
+        if utc > after.astimezone(UTC):
+            return utc
 
 
 def add_followup(

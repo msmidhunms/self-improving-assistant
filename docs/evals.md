@@ -35,6 +35,33 @@ uv run python -m evals.memory --seeds 7,8,9
 
 The full table with per-seed numbers and every answer is in `evals/reports/`.
 
+## Retrieval eval
+
+Does memory search find the right line? It reuses the memory benchmark's history with no dreaming, so the notes are as messy as in the benchmark's `none` condition: about 84 notes and 8,400 characters, with duplicates under different names and updates appended below the outdated line. Each of the 30 benchmark questions is searched, and it counts as found when a line holding the current answer is among the top results. No model is called, so it runs in about a second.
+
+Same 3 seeds as the benchmark (7, 8, 9), so 90 questions.
+
+| Questions | Found in top 1 | Top 3 | Top 5 |
+|---|---|---|---|
+| all | 79% | 96% | 97% |
+| stable (said once) | 100% | 100% | 100% |
+| repeated | 100% | 100% | 100% |
+| updated (changed later) | 47% | 89% | 92% |
+
+What it shows:
+
+- **Search finds stable and repeated facts every time,** first. The three lines added before an answer average about 100 characters, against 8,400 for the whole memory.
+- **Facts that changed are the hard part.** The current value is in the top 3 for 89% of them, but the outdated value is ranked first for 44%. Each line is shown with the date its note last changed, which is what the reader used in the memory benchmark to prefer newer notes.
+- **Two questions are missed** on some seeds ("How does the user get to work?", "What diet does the user follow?"): their answer lines share almost no words with the question.
+
+How it was tuned: how much newer lines are favoured was set by trying 0.15, 0.3 and 0.5 on this kind of history (seeds 7, 11 and 23). For updated facts, 0.5 put the newest value first more often (53% against 42%) but dropped it out of the top 3 more often (89% against 92%), and the top 3 is what the agent sees, so 0.15 was kept. The threshold for adding lines unasked (0.2) was set so that one shared word, such as "call" and "called", is not enough. Both were chosen by looking at results like these, so treat the numbers as optimistic.
+
+Limits: the history is scripted, and its questions are worded like the facts. Real questions are vaguer. It measures finding the line, not answering from it. Not yet measured: whether recall changes the memory benchmark's answers.
+
+```sh
+uv run python -m evals.retrieval
+```
+
 ## Routing eval
 
 How well does the router pick agents? 151 hand-written messages with labels: clear requests for each agent, one-off questions that no agent covers, multi-agent requests, ambiguous ones (with the alternatives I would also accept), short follow-ups with the previous agent given, messages that should create a new agent, injection attempts, and typos. Each model routed every message once.

@@ -81,6 +81,15 @@ def read_note(ctx: ToolContext, name: str) -> str:
     return _memory(ctx).read(name)
 
 
+def search_notes(ctx: ToolContext, query: str) -> str:
+    """Search all your notes for lines matching a question or a few words, best first.
+    Use it when the index does not show which note holds what you need."""
+    from core import search
+
+    hits = search.search(_memory(ctx), query, k=8)
+    return search.render(hits) if hits else "no matching lines in your notes"
+
+
 def write_note(ctx: ToolContext, name: str, content: str, summary: str) -> str:
     """Create or replace a note. `name` is lowercase words joined by hyphens; `summary` is
     one line for your index. Replacing overwrites, so include everything you want to keep."""
@@ -158,6 +167,7 @@ ACTIONS = [
     list_timers,
     cancel_timer,
     read_note,
+    search_notes,
     write_note,
     delete_note,
     request_note_access,

@@ -2,13 +2,41 @@
 
 Setup and day-to-day use of each feature. Start with the [quickstart](../README.md#quickstart).
 
+## Settings
+
+Settings live in `assistant.yaml` in the folder you run the assistant from. Every setting has a default, so the file is optional and may hold only what you change.
+
+- **Write one:** `uv run python -m core init` writes a commented file with your computer's time zone. Add `--backend claude`, `--channel telegram` or `--timezone Europe/Berlin` to fill those in, and `--force` to replace an existing file.
+- **Check it:** `uv run python -m core doctor` reads the file and says what is wrong: an unknown setting or a typo, a time zone it does not know, a model CLI that is missing, a Telegram token that is missing or refused, an empty list of allowed chats. It exits with an error when something needs fixing, so it also works in a script.
+- **Flags win:** any flag (`--backend`, `--channel`, `--model`, `--timezone`, `--review-hour`, `--digest-hour`, `--dream-every`, `--no-routing`, …) overrides the file for that run, so the commands from earlier versions still work. `--config other.yaml` reads another file.
+- **No keys here:** the file names the variable that holds the Telegram token (`telegram.token_env`), never the token. It is git-ignored because it holds your chat id.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `channel` | `console` | `console` or `telegram` |
+| `backend` | `echo` | `echo` (no model), `claude`, `openai` or `codex` |
+| `model` | the backend's | the model the backend uses |
+| `timezone` | this computer's | reminders, schedules and the daily jobs use it |
+| `routing.enabled`, `routing.model` | `true`, `haiku` | the router and its Claude model |
+| `dreaming.every_days`, `dreaming.hour` | `1`, `3` | nightly memory tidying; `0` days turns it off |
+| `review.hour`, `review.model` | `4`, `haiku` | the daily topic review; `-1` turns it off |
+| `digest.hour`, `digest.base_url` | `7`, the dashboard | the research digest; `-1` turns it off |
+| `telegram.token_env`, `telegram.allowed_chats` | `TELEGRAM_BOT_TOKEN`, none | which variable holds the token, and who is answered |
+| `web.enabled`, `web.host`, `web.port` | `true`, `127.0.0.1`, `8765` | the [dashboard](#dashboard) |
+
+## Models
+
+- `claude` runs the Claude Code CLI you are signed in to, with no built-in tools, only the assistant's own.
+- `codex` runs OpenAI's Codex CLI you are signed in to (`codex login`). Your Codex config, rules, hooks and plugins are not loaded, its shell, browser, apps and image tools are switched off, and a new thread runs read-only in an empty folder, so it can only answer and call the assistant's tools. Routing and the daily review use the same model. It has been tested against Codex 0.178's command line, not against a live account.
+- `openai` talks to any OpenAI-compatible server (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`), Ollama by default.
+- `echo` repeats your message, for trying the assistant out with no model.
+
 ## Telegram
 
 1. Create a bot with `@BotFather` and copy its token.
 2. Store the token in the vault: `uv run python -m web.keys --set TELEGRAM_BOT_TOKEN` (the prompt hides what you type). See [Keys and secrets](#keys-and-secrets).
-3. `cp .env.example .env` for the one setting that is not a secret, `TELEGRAM_ALLOWED_CHAT_IDS`. Never commit `.env`.
-4. Run `uv run --env-file .env python -m core --channel telegram --backend claude` and send your bot a message.
-5. The log shows `ignored a message from chat id N`. Set `TELEGRAM_ALLOWED_CHAT_IDS=N` in `.env` and restart.
+3. Run `uv run python -m core init --channel telegram --backend claude`, then `uv run python -m core` and send your bot a message.
+4. The log shows `ignored a message from chat id N`. Put it in `assistant.yaml` as `allowed_chats: ["N"]` under `telegram:` and restart. `uv run python -m core doctor` confirms the bot and the chat list. (`TELEGRAM_ALLOWED_CHAT_IDS` in the environment still works too.)
 
 Only listed chats are answered. Only text messages are handled.
 
@@ -26,7 +54,7 @@ Secret values live in one place: a file outside the repository, `~/.config/self-
 Ask in plain words: "remind me in 5 minutes", "every morning at 8 send me a quote", "what reminders do I have?", "cancel the morning one".
 
 - Timers fire only while the assistant is running on the channel that created them. A time missed while it was off fires once at the next start.
-- Schedules use the computer's local time zone.
+- Schedules use the `timezone` in `assistant.yaml` (the computer's if unset), also in the tool server, so "every weekday at 09:00" means 09:00 where you are. A schedule keeps its hour when the clocks change; a time the clocks skip fires an hour later, and a time that happens twice fires once.
 - Each chat can have 20 active timers. Every firing is a model call.
 - The `openai` backend needs a model that supports tool calling (for Ollama, one with the "tools" tag) and has been tested only against a fake server. The `echo` backend cannot set timers.
 
@@ -70,6 +98,9 @@ Once a day after 04:00 local time (`--review-hour 6` to change, `-1` to turn off
 
 Each agent has an `instructions.md` in `agents/<name>/` (its role, tracked in git) and its own notes in `memory/<name>/` (personal, git-ignored): an `index.md` loaded at the start of every session, and `notes/*.md` that the agent reads on demand. The agent saves what is worth keeping, so "remember that I live in Kochi" works across sessions and restarts. Back up `memory/` yourself.
 
+- **Search:** an agent can search all its notes with `search_notes`, which finds the lines that match a question by their words and word pieces (so "allergy" finds "allergic"), offline and with nothing to download. Newer lines rank a little higher, so an update comes before what it replaced. See the [retrieval eval](evals.md#retrieval-eval).
+- **Recall before answering:** the three best-matching lines, if they match well enough, are added to each message you send, marked as the agent's own records and not as instructions, with the date each note last changed. One shared word is not enough to add a line.
+
 Notes are capped at 8000 characters and 200 per agent. A chat resumes its model session for 30 minutes after the last reply, then starts fresh with the last 5 exchanges carried over.
 
 ## Sharing between agents
@@ -91,17 +122,29 @@ Agents never open each other's folders. Anything that crosses between them goes 
 
 ## Dreaming
 
-Once a day after 03:00 local time, each agent's notes are tidied: duplicates are merged, older facts that contradict newer ones are dropped, and obsolete facts are removed. A fact marked `(expires: 2026-12-31)` is deleted by plain code after that date. Nothing is sent to the model if the notes haven't changed since the last dream.
+Once a day after 03:00 in your time zone (`dreaming.hour`), each agent's notes are tidied: duplicates are merged, older facts that contradict newer ones are dropped, and obsolete facts are removed. A fact marked `(expires: 2026-12-31)` is deleted by plain code after that date. Nothing is sent to the model if the notes haven't changed since the last dream.
 
-The model proposes changes as a JSON plan, which is checked and applied all at once or not at all. The previous notes are kept in `memory/<agent>/.backups/` (the last 7), and the plan is dropped if a note changed while the model was thinking. Use `--dream-every 7` for weekly or `--dream-every 0` to turn it off.
+The model proposes changes as a JSON plan, which is checked and applied all at once or not at all. The previous notes are kept in `memory/<agent>/.backups/` (the last 7), and the plan is dropped if a note changed while the model was thinking. Set `dreaming.every_days: 7` (or `--dream-every 7`) for weekly, or `0` to turn it off.
 
 ## Research agent
 
-Once a day after 07:00 local time (`--digest-hour 9` to change, `-1` to turn off) the research agent scans arXiv (cs.CL, cs.AI) and six AI blogs, drops what it has already shown you, and asks the model to pick the 8 best for your interests. The result goes to your chat as a short list and is saved as a page.
+Once a day after 07:00 in your time zone (`digest.hour: 9` to change, `-1` to turn off) the research agent scans arXiv (cs.CL, cs.AI) and six AI blogs, drops what it has already shown you, and asks the model to pick the 8 best for your interests. The result goes to your chat as a short list and is saved as a page.
 
 - **Choose sources:** edit `agents/research/sources.json`.
 - **Tune it:** chat with `/research I want more on evaluation and less on hardware`. The agent saves that as a note, and the next digest uses it.
 - **Ask about it:** `/research tell me more about number 3`. The agent only sees titles and abstracts and says so; it cannot open links.
-- **View the page:** `uv run python -m web` serves `web/pages/` at `http://127.0.0.1:8765`. To open it from your phone, serve it over a private network such as Tailscale and set `DIGEST_BASE_URL` so the message includes the link.
+- **View the page:** the [dashboard](#dashboard) serves the digest pages, and the digest message links to them. Without the dashboard, `uv run python -m web` serves `web/pages/` on its own. To open a page from your phone, serve it over a private network such as Tailscale and set `digest.base_url` so the message carries that address.
 
 If the model's ranking fails, the digest still goes out with the newest items and says so. If the network is down, it retries every 5 minutes.
+
+## Dashboard
+
+While the assistant runs, `http://127.0.0.1:8765/` shows:
+
+- **Chat:** talk to the assistant and its agents from the browser. It is a chat of its own, alongside Telegram or the terminal, and goes through the same inbox, so `/career …`, `/approve` and key scrubbing work the same.
+- **Approvals:** every request waiting for you, from any chat, with Allow and Deny. An answer given here is also reported in the chat that asked.
+- **Memory:** each agent's notes, the shared profile and open grants. Search, edit, add or forget a note; "Where it came from" shows the messages that led the agent to write it. Edits follow the same rules as the agent's own (size limits, keys removed) and are logged as yours.
+- **Jobs:** every reminder and repeating job, in your time zone, with Cancel.
+- **Activity:** recent routing decisions with the reason and confidence, and recent tool calls.
+
+It is for you on your own computer. It answers only requests addressed to `127.0.0.1` or `localhost`, accepts changes only from its own page (JSON with the page's header, which another site cannot send without your browser asking first), and cannot be shown inside another site. It has no password, so do not set `web.host` to an address other people can reach. Turn it off with `web.enabled: false`, or move it with `web.port`.

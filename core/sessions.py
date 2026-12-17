@@ -1,7 +1,7 @@
 import sqlite3
 import time
 
-from core import db, registry
+from core import db, registry, search
 from core.events import Event, Source
 from core.memory import Memory, system_prompt
 from llm.base import LLMBackend, Reply, ToolContext
@@ -57,7 +57,7 @@ class Sessions:
             return backend.run(SCHEDULED_PROMPT + event.text, tools=tools, system=system)
         key = (event.agent, event.channel, event.chat_id)
         session_id, last_used = self._chats.get(key, (None, 0.0))
-        prompt = event.text
+        prompt = search.recall_block(memory, event.text) + event.text
         if key not in self._chats:
             prompt = _with_history(
                 db.recent_turns(conn, *key[1:], CARRY_TURNS, event.agent), prompt

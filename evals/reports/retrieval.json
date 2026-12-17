@@ -1,0 +1,35 @@
+{
+  "questions": 90,
+  "recall": {
+    "@1": 0.789,
+    "@3": 0.956,
+    "@5": 0.967
+  },
+  "by_kind": {
+    "repeated": {
+      "@1": 1.0,
+      "@3": 1.0,
+      "@5": 1.0
+    },
+    "stable": {
+      "@1": 1.0,
+      "@3": 1.0,
+      "@5": 1.0
+    },
+    "updated": {
+      "@1": 0.472,
+      "@3": 0.889,
+      "@5": 0.917
+    }
+  },
+  "stale_on_top": 0.444,
+  "mean_notes": 83.7,
+  "mean_memory_chars": 8373,
+  "mean_chars_shown_top3": 97,
+  "misses": [
+    "How does the user get to work?",
+    "How does the user get to work?",
+    "How does the user get to work?",
+    "What diet does the user follow?"
+  ]
+}

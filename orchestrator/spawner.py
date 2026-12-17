@@ -26,6 +26,7 @@ DEFAULT_TOOLS = [
     "list_timers",
     "cancel_timer",
     "read_note",
+    "search_notes",
     "write_note",
     "delete_note",
     "request_note_access",  # ask the user first

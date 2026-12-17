@@ -28,7 +28,11 @@ One process runs a receiver thread, the worker on the main thread, a delivery th
 | Memory broker | `orchestrator/broker.py`, `core/profile.py` | the four memory tiers: grants with expiry, the shared pool and the global profile, with an access log |
 | Agents | `agents/` | one workspace each: instructions, memory, skills |
 | Tool server | `tools/` | `send_message`, timers, approvals |
-| Web | `web/` | private pages and the trace dashboard |
+| Settings | `core/config.py`, `core/doctor.py`, `core/clock.py` | `assistant.yaml` with flags on top, `init` and `doctor`, and the user's time zone (passed to the tool server in the environment) |
+| Search | `core/search.py` | TF-IDF over the words and character trigrams of every note line; the `search_notes` tool and the lines recalled before each answer |
+| Inbox | `core/inbox.py` | one entry for every channel: scrub keys, answer `/approve` and the like, queue the rest |
+| Dashboard | `web/dashboard.py`, `web/dashboard.html` | chat (channel `web`), approvals from any chat, memory browser, jobs and activity; served by the assistant's process on localhost |
+| Web | `web/` | the digest pages and the private page for keys |
 
 ## Core interfaces
 
@@ -36,7 +40,7 @@ One process runs a receiver thread, the worker on the main thread, a delivery th
 |---|---|
 | `Event` | one unit of input: source, text, priority, status |
 | `Agent` | a role, its workspace, allowed tools and model |
-| `LLMBackend` | takes a prompt and session, returns a reply and token usage |
+| `LLMBackend` | takes a prompt and session, returns a reply and token usage; Claude CLI, Codex CLI, OpenAI-compatible and echo |
 | `Channel` | receives messages and sends replies |
 
 ## Memory
@@ -82,3 +86,6 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 - A note changed during a session shows in the index only when the next session starts.
 - The open-weights backend's tool loop has been tested only against a fake server.
 - Folder rules alone do not enforce isolation. Phase 5 adds container boundaries.
+- The dashboard has no password: it relies on listening on localhost and refusing other host names and sites. Anyone with an account on the same computer can use it.
+- The Codex backend is tested against the command line of Codex 0.178, not a live account, and passes its MCP server with `-c`, which Codex marks as deprecated. Its isolation relies on Codex's feature switches and read-only sandbox, which is weaker than Claude's empty tool list.
+- Memory search ranks an outdated line first for about 4 in 10 facts that changed; the date shown with each line is what lets the model prefer the newer one.
