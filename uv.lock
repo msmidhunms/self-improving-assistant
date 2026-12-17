@@ -761,6 +761,7 @@ dev = [
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "swapkit-eval" },
 ]
 
 [package.metadata]
@@ -777,6 +778,7 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.6" },
+    { name = "swapkit-eval", editable = "../swapkit/packages/eval" },
 ]
 
 [[package]]
@@ -821,6 +823,24 @@ source = { editable = "../swapkit/packages/core" }
 [package.metadata]
 requires-dist = [{ name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6.0" }]
 provides-extras = ["yaml"]
+
+[[package]]
+name = "swapkit-eval"
+version = "0.2.0"
+source = { editable = "../swapkit/packages/eval" }
+dependencies = [
+    { name = "swapkit-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anthropic", marker = "extra == 'ragas'", specifier = ">=0.40" },
+    { name = "instructor", marker = "extra == 'ragas'", specifier = ">=1.0" },
+    { name = "openai", marker = "extra == 'ragas'", specifier = ">=1.40" },
+    { name = "ragas", marker = "extra == 'ragas'", specifier = ">=0.4.4,<0.5" },
+    { name = "swapkit-core", editable = "../swapkit/packages/core" },
+]
+provides-extras = ["ragas"]
 
 [[package]]
 name = "swapkit-memory"

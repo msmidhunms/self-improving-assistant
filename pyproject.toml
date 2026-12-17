@@ -28,10 +28,12 @@ testpaths = ["tests"]
 
 [tool.uv.sources]
 swapkit-memory = { path = "../swapkit/packages/memory", editable = true }
+swapkit-eval = { path = "../swapkit/packages/eval", editable = true }
 
 [dependency-groups]
 dev = [
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "swapkit-eval",
 ]

@@ -263,7 +263,7 @@ class NoteWriter:
             name = self.latest[event.topic]  # appended below the outdated line
         else:
             name = self._name(event.topic)
-        existing = self.memory.read(name) if name in self.memory.topics() else ""
+        existing = self.memory.read(name).strip() if name in self.memory.topics() else ""
         try:
             text = f"{existing}\n{line}".strip()
             self.memory.save(text, name, event.text[:100], replace=True, modified=day)

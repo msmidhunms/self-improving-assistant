@@ -37,20 +37,25 @@ The full table with per-seed numbers and every answer is in `evals/reports/`.
 
 ## Retrieval eval
 
-Does memory search find the right line? It reuses the memory benchmark's history with no dreaming, so the notes are as messy as in the benchmark's `none` condition: about 84 notes and 8,400 characters, with duplicates under different names and updates appended below the outdated line. Each of the 30 benchmark questions is searched, and it counts as found when a line holding the current answer is among the top results. No model is called, so it runs in about a second.
+Does memory search find the right line? It reuses the memory benchmark's history with no dreaming, so the notes are as messy as in the benchmark's `none` condition: about 84 notes and 8,500 characters, with duplicates under different names and updates appended below the outdated line. Each of the 30 benchmark questions is searched, and it counts as found when a line holding the current answer is among the top results. No model is called, so it runs in a few seconds. Every memory backend gets the same notes and questions, and the hits are scored with [swapkit-eval](https://github.com/msmidhunms/swapkit/tree/main/packages/eval).
 
 Same 3 seeds as the benchmark (7, 8, 9), so 90 questions.
 
-| Questions | Found in top 1 | Top 3 | Top 5 |
-|---|---|---|---|
-| all | 79% | 96% | 97% |
-| stable (said once) | 100% | 100% | 100% |
-| repeated | 100% | 100% | 100% |
-| updated (changed later) | 47% | 89% | 92% |
+| Backend | Questions | Found in top 1 | Top 3 | Top 5 |
+|---|---|---|---|---|
+| `files` | all | 79% | 96% | 97% |
+| `files` | stable (said once) | 100% | 100% | 100% |
+| `files` | repeated | 100% | 100% | 100% |
+| `files` | updated (changed later) | 47% | 89% | 92% |
+| `sqlite` | all | 64% | 92% | 93% |
+| `sqlite` | stable (said once) | 92% | 92% | 92% |
+| `sqlite` | repeated | 100% | 100% | 100% |
+| `sqlite` | updated (changed later) | 19% | 89% | 92% |
 
-What it shows:
+What it shows, for the default `files` backend unless it says otherwise:
 
-- **Search finds stable and repeated facts every time,** first. The three lines added before an answer average about 100 characters, against 8,400 for the whole memory.
+- **`files` ranks better than `sqlite`.** Both find the current value of a changed fact in the top 3 equally often, but `sqlite` does not favour newer lines, so an outdated value comes first in 72% of those questions, against 44%. It also misses one fact said once ("What did the user study at university?").
+- **Search finds stable and repeated facts every time,** first. The three lines added before an answer average about 100 characters, against 8,500 for the whole memory.
 - **Facts that changed are the hard part.** The current value is in the top 3 for 89% of them, but the outdated value is ranked first for 44%. Each line is shown with the date its note last changed, which is what the reader used in the memory benchmark to prefer newer notes.
 - **Two questions are missed** on some seeds ("How does the user get to work?", "What diet does the user follow?"): their answer lines share almost no words with the question.
 

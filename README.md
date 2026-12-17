@@ -33,7 +33,7 @@ Each result is explained, with its limits, in the section linked from it. All co
 |---|---|---|
 | Does the router pick the right agent? | 88% exactly right, 90% counting alternatives I would also accept (Haiku), on 151 messages. 1 of 83 routed messages went to the wrong specialist. | [Routing eval](docs/evals.md#routing-eval) |
 | Does it propose agents only when it should? | No wrong proposal from either model on the routing messages. The daily review made no offer in any of 34 fortnights without a real topic, including 10 where an existing agent or a reminder was the topic. | [Topic review eval](docs/evals.md#topic-review-eval) |
-| Does memory search find the right line? | The current answer is in the top 3 lines for 96% of 90 questions over messy 60-day memories, offline and with no model (`files` backend). Facts that changed are the weak spot: 89%. | [Retrieval eval](docs/evals.md#retrieval-eval) |
+| Does memory search find the right line? | The current answer is in the top 3 lines for 96% of 90 questions over messy 60-day memories, offline and with no model. Facts that changed are the weak spot: 89%. With the SQLite backend it is 92%. | [Retrieval eval](docs/evals.md#retrieval-eval) |
 | Does nightly dreaming help memory? | Recall of 93% without it, 99 to 100% with it, mostly because the memory stays small enough to be read. | [Memory benchmark](docs/evals.md#memory-benchmark) |
 | Does a new agent do better with seeded memory? | 100% of questions answered with what it was told, against 11% for an agent with no seed. | [Seeding eval](docs/evals.md#seeding-eval) |
 | What does routing cost? | About 1,050 tokens in, 100 out and 3 seconds per message, for Haiku or Sonnet. | [Routing eval](docs/evals.md#routing-eval) |
@@ -93,7 +93,14 @@ memory:
   backend: sqlite     # memory/<agent>/memory.db
 ```
 
-`SWAPKIT__MEMORY__BACKEND=sqlite` does the same for one run. Changing the setting does not move your notes; copy them with `uv run python -m scripts.migrate_memory` (add `--dry-run` to look first). SQLite matches whole words and their beginnings, so it misses some related words that `files` finds, such as "allergic" for "allergy". More in [docs/usage.md](docs/usage.md#memory).
+`SWAPKIT__MEMORY__BACKEND=sqlite` does the same for one run. Changing the setting does not move your notes; copy them with `uv run python -m scripts.migrate_memory` (add `--dry-run` to look first). On the same notes and questions, `files` puts the right line first more often:
+
+| Backend | Right line first | In the top 3 |
+|---|---|---|
+| `files` | 79% | 96% |
+| `sqlite` | 64% | 92% |
+
+SQLite matches whole words and their beginnings, so it misses some related words that `files` finds, such as "allergic" for "allergy". See the [retrieval eval](docs/evals.md#retrieval-eval). More in [docs/usage.md](docs/usage.md#memory).
 
 `uv sync` installs it with everything else. To use it in a project of your own:
 

@@ -96,3 +96,13 @@ def test_retrieval_eval_keeps_its_level():
     result = retrieval.run(days=60, seeds=(7,))
     assert result["recall"]["@3"] >= 0.9
     assert result["by_kind"]["stable"]["@1"] == 1.0
+
+
+def test_retrieval_eval_compares_the_backends_whatever_the_shell_sets(monkeypatch):
+    monkeypatch.setenv("SWAPKIT__MEMORY__BACKEND", "sqlite")
+    files = retrieval.run(days=60, seeds=(7,))
+    sqlite = retrieval.run(days=60, seeds=(7,), backend="sqlite")
+    assert files["recall"]["@3"] >= 0.9 and sqlite["recall"]["@3"] >= 0.85
+    assert files["recall"] != sqlite["recall"]  # two searches were measured, not one twice
+    report = retrieval.markdown({"files": files, "sqlite": sqlite})
+    assert "| `files` | all |" in report and "| `sqlite` | all |" in report

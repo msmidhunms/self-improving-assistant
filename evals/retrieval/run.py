@@ -7,13 +7,21 @@ current answer is among the top k. No model is called, so this runs free and in 
 
 It also reports how much of the memory the agent would have to read to see the same
 answer without search, since that is what search saves.
+
+Every memory backend gets the same notes and questions, so the report compares them.
 """
 
 import argparse
 import json
+import os
 import tempfile
 from pathlib import Path
+from unittest import mock
 
+from swapkit.eval import EvalRunner, Sample
+from swapkit.eval.deterministic import RetrievalEvaluator
+
+from core import memory_setup
 from core.memory_setup import Memory
 from evals.memory.history import NoteWriter, build_history
 
@@ -21,92 +29,111 @@ KS = (1, 3, 5)
 REPORTS = Path(__file__).parents[1] / "reports"
 
 
-def run(days: int = 60, seeds: tuple[int, ...] = (7, 8, 9)) -> dict:
-    rows = []
-    for seed in seeds:
-        history = build_history(days, seed)
-        with tempfile.TemporaryDirectory() as folder:
-            memory = Memory(Path(folder) / "agent")
-            writer = NoteWriter(memory, seed)
-            for day in range(1, days + 1):
-                for event in history.events[day]:
-                    writer.save(event)
-            total_chars = sum(len(n.content) for n in memory.notes())
-            notes = len(memory.topics())
-            for probe in history.probes:
-                hits = memory.search(probe.question, k=max(KS))
-                rank = next(
-                    (i + 1 for i, h in enumerate(hits) if probe.correct.lower() in h.text.lower()),
-                    None,
-                )
-                top_is_stale = bool(hits) and any(
-                    old.lower() in hits[0].text.lower() for old in probe.stale
-                )
-                rows.append(
-                    {
-                        "seed": seed,
-                        "kind": probe.kind,
-                        "question": probe.question,
-                        "rank": rank,
-                        "top_is_stale": top_is_stale,
-                        "chars_shown": sum(len(h.text) for h in hits[:3]),
-                        "memory_chars": total_chars,
-                        "notes": notes,
-                    }
-                )
-    return summarise(rows)
+def _top(k: int) -> RetrievalEvaluator:
+    evaluator = RetrievalEvaluator(k)
+    evaluator.name = f"@{k}"  # the runner keeps scores by name, and there is one per k
+    return evaluator
 
 
-def summarise(rows: list[dict]) -> dict:
-    def recall(subset: list[dict], k: int) -> float:
-        return round(sum(r["rank"] is not None and r["rank"] <= k for r in subset) / len(subset), 3)
+RUNNER = EvalRunner([_top(k) for k in KS])
 
-    kinds = sorted({r["kind"] for r in rows})
+
+def run(days: int = 60, seeds: tuple[int, ...] = (7, 8, 9), backend: str = "files") -> dict:
+    # given directly, not through `configure`: no variable in your shell may change what is measured
+    chosen = json.dumps(memory_setup.DEFAULTS | {"backend": backend})
+    with mock.patch.dict(os.environ, {memory_setup.ENV: chosen}):
+        return summarise([sample for seed in seeds for sample in _search(days, seed)])
+
+
+def _search(days: int, seed: int) -> list[Sample]:
+    """Every benchmark question, with the lines the memory found for it."""
+    history = build_history(days, seed)
+    with tempfile.TemporaryDirectory() as folder:
+        memory = Memory(Path(folder) / "agent")
+        writer = NoteWriter(memory, seed)
+        for day in range(1, days + 1):
+            for event in history.events[day]:
+                writer.save(event)
+        notes = memory.notes()
+        size = {"notes": len(notes), "memory_chars": sum(len(n.content) for n in notes)}
+        return [
+            Sample(
+                id=f"{seed}-{number}",
+                question=probe.question,
+                contexts=[hit.text for hit in memory.search(probe.question, k=max(KS))],
+                reference_items=[probe.correct],
+                metadata={"kind": probe.kind, "stale": probe.stale, **size},
+            )
+            for number, probe in enumerate(history.probes)
+        ]
+
+
+def _found(samples: list[Sample]) -> dict[str, float]:
+    """The share of questions whose current answer is in the top k lines."""
+    result = RUNNER.run(samples)
+    if result.errors:  # the runner carries on without the scores that failed
+        raise RuntimeError(f"could not score: {result.errors}")
+    return {f"@{k}": round(result.summary[f"@{k}.hit_at_k"], 3) for k in KS}
+
+
+def _stale_on_top(sample: Sample) -> bool:
+    top = sample.contexts[0].lower() if sample.contexts else ""
+    return any(old.lower() in top for old in sample.metadata["stale"])
+
+
+def summarise(samples: list[Sample]) -> dict:
+    def mean(values: list[float]) -> float:
+        return sum(values) / max(1, len(values))
+
+    by_kind: dict[str, list[Sample]] = {}
+    for sample in samples:
+        by_kind.setdefault(sample.metadata["kind"], []).append(sample)
     return {
-        "questions": len(rows),
-        "recall": {f"@{k}": recall(rows, k) for k in KS},
-        "by_kind": {
-            kind: {f"@{k}": recall([r for r in rows if r["kind"] == kind], k) for k in KS}
-            for kind in kinds
-        },
-        "stale_on_top": round(
-            sum(r["top_is_stale"] for r in rows if r["kind"] == "updated")
-            / max(1, sum(r["kind"] == "updated" for r in rows)),
-            3,
+        "questions": len(samples),
+        "recall": _found(samples),
+        "by_kind": {kind: _found(by_kind[kind]) for kind in sorted(by_kind)},
+        "stale_on_top": round(mean([_stale_on_top(s) for s in by_kind.get("updated", [])]), 3),
+        "mean_notes": round(mean([s.metadata["notes"] for s in samples]), 1),
+        "mean_memory_chars": round(mean([s.metadata["memory_chars"] for s in samples])),
+        "mean_chars_shown_top3": round(
+            mean([sum(len(line) for line in s.contexts[:3]) for s in samples])
         ),
-        "mean_notes": round(sum(r["notes"] for r in rows) / len(rows), 1),
-        "mean_memory_chars": round(sum(r["memory_chars"] for r in rows) / len(rows)),
-        "mean_chars_shown_top3": round(sum(r["chars_shown"] for r in rows) / len(rows)),
-        "misses": [r["question"] for r in rows if r["rank"] is None or r["rank"] > 3],
+        "misses": [s.question for s in samples if not _found([s])["@3"]],
     }
 
 
-def markdown(result: dict) -> str:
+def markdown(results: dict[str, dict]) -> str:
+    """The report for `results`, which are by backend."""
+    first = next(iter(results.values()))
     lines = [
         "# Retrieval eval",
         "",
-        f"{result['questions']} questions over three seeded 60-day histories "
-        f"(about {result['mean_notes']} notes, {result['mean_memory_chars']:,} characters).",
+        f"{first['questions']} questions over three seeded 60-day histories "
+        f"(about {first['mean_notes']} notes, {first['mean_memory_chars']:,} characters), "
+        "the same for every memory backend.",
         "",
-        "| Questions | found in top 1 | top 3 | top 5 |",
-        "|---|---|---|---|",
-        "| all | " + " | ".join(f"{v:.0%}" for v in result["recall"].values()) + " |",
+        "| Backend | Questions | found in top 1 | top 3 | top 5 |",
+        "|---|---|---|---|---|",
     ]
-    for kind, values in result["by_kind"].items():
-        lines.append(f"| {kind} | " + " | ".join(f"{v:.0%}" for v in values.values()) + " |")
-    lines += [
-        "",
-        f"For updated facts, the top line held an outdated value in "
-        f"{result['stale_on_top']:.0%} of questions.",
-        f"The top three lines average {result['mean_chars_shown_top3']} characters, against "
-        f"{result['mean_memory_chars']:,} for the whole memory.",
-        "",
-        "Questions missed in the top 3: "
-        + (", ".join(sorted(set(result["misses"]))) or "none")
-        + ".",
-        "",
-    ]
-    return "\n".join(lines)
+    for backend, result in results.items():
+        for kind, values in {"all": result["recall"], **result["by_kind"]}.items():
+            shares = " | ".join(f"{v:.0%}" for v in values.values())
+            lines.append(f"| `{backend}` | {kind} | {shares} |")
+    for backend, result in results.items():
+        lines += [
+            "",
+            f"## `{backend}`",
+            "",
+            f"For updated facts, the top line held an outdated value in "
+            f"{result['stale_on_top']:.0%} of questions.",
+            f"The top three lines average {result['mean_chars_shown_top3']} characters, against "
+            f"{result['mean_memory_chars']:,} for the whole memory.",
+            "",
+            "Questions missed in the top 3: "
+            + (", ".join(sorted(set(result["misses"]))) or "none")
+            + ".",
+        ]
+    return "\n".join([*lines, ""])
 
 
 def main() -> None:
@@ -114,10 +141,10 @@ def main() -> None:
     parser.add_argument("--days", type=int, default=60)
     parser.add_argument("--no-save", action="store_true")
     args = parser.parse_args()
-    result = run(args.days)
-    text = markdown(result)
+    results = {backend: run(args.days, backend=backend) for backend in memory_setup.LOCATION}
+    text = markdown(results)
     print(text)
     if not args.no_save:
         REPORTS.mkdir(exist_ok=True)
-        (REPORTS / "retrieval.json").write_text(json.dumps(result, indent=2) + "\n")
+        (REPORTS / "retrieval.json").write_text(json.dumps(results, indent=2) + "\n")
         (REPORTS / "retrieval.md").write_text(text)
