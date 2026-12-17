@@ -33,7 +33,7 @@ Each result is explained, with its limits, in the section linked from it. All co
 |---|---|---|
 | Does the router pick the right agent? | 88% exactly right, 90% counting alternatives I would also accept (Haiku), on 151 messages. 1 of 83 routed messages went to the wrong specialist. | [Routing eval](docs/evals.md#routing-eval) |
 | Does it propose agents only when it should? | No wrong proposal from either model on the routing messages. The daily review made no offer in any of 34 fortnights without a real topic, including 10 where an existing agent or a reminder was the topic. | [Topic review eval](docs/evals.md#topic-review-eval) |
-| Does memory search find the right line? | The current answer is in the top 3 lines for 96% of 90 questions over messy 60-day memories, offline and with no model. Facts that changed are the weak spot: 89%. | [Retrieval eval](docs/evals.md#retrieval-eval) |
+| Does memory search find the right line? | The current answer is in the top 3 lines for 96% of 90 questions over messy 60-day memories, offline and with no model (`files` backend). Facts that changed are the weak spot: 89%. | [Retrieval eval](docs/evals.md#retrieval-eval) |
 | Does nightly dreaming help memory? | Recall of 93% without it, 99 to 100% with it, mostly because the memory stays small enough to be read. | [Memory benchmark](docs/evals.md#memory-benchmark) |
 | Does a new agent do better with seeded memory? | 100% of questions answered with what it was told, against 11% for an agent with no seed. | [Seeding eval](docs/evals.md#seeding-eval) |
 | What does routing cost? | About 1,050 tokens in, 100 out and 3 seconds per message, for Haiku or Sonnet. | [Routing eval](docs/evals.md#routing-eval) |
@@ -49,7 +49,7 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 
 | Folder | Purpose | State |
 |---|---|---|
-| `core/` | database, worker, sessions, timers, memory and its search, dreaming, settings and `doctor`, the key vault | working |
+| `core/` | database, worker, sessions, timers, memory set-up and recall, dreaming, settings and `doctor`, the key vault | working |
 | `llm/` | backend interface; Claude CLI, Codex CLI, OpenAI-compatible and echo backends | working |
 | `channels/` | Telegram, Slack (Socket Mode), email (IMAP and SMTP) and console | working |
 | `tools/` | tool functions and the MCP server that offers them to Claude | working |
@@ -74,6 +74,32 @@ uv run pytest
 ```
 
 Backends: `claude` (a recent, logged-in Claude Code CLI), `codex` (a logged-in Codex CLI), `openai` (any OpenAI-compatible server, Ollama by default; reads `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`) or `echo`. Each model message uses your own subscription or server. Every setting is in [docs/usage.md](docs/usage.md#settings), and flags such as `--backend` still override the file.
+
+## Memory
+
+Agents keep their notes with [swapkit-memory](https://github.com/msmidhunms/swapkit/tree/main/packages/memory), a package from my toolkit [swapkit](https://github.com/msmidhunms/swapkit). It puts several storage backends behind one interface, so the backend is a setting and the rest of the assistant does not know which one runs. Every agent has its own store.
+
+Pick one in `assistant.yaml`. Markdown files, the default, are easy to read and edit by hand:
+
+```yaml
+memory:
+  backend: files      # memory/<agent>/notes/*.md
+```
+
+SQLite keeps one database per agent:
+
+```yaml
+memory:
+  backend: sqlite     # memory/<agent>/memory.db
+```
+
+`SWAPKIT__MEMORY__BACKEND=sqlite` does the same for one run. Changing the setting does not move your notes; copy them with `uv run python -m scripts.migrate_memory` (add `--dry-run` to look first). SQLite matches whole words and their beginnings, so it misses some related words that `files` finds, such as "allergic" for "allergy". More in [docs/usage.md](docs/usage.md#memory).
+
+`uv sync` installs it with everything else. To use it in a project of your own:
+
+```sh
+uv add "swapkit-memory @ git+https://github.com/msmidhunms/swapkit@v0.2.0#subdirectory=packages/memory"
+```
 
 ## Docs
 

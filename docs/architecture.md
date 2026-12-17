@@ -29,7 +29,8 @@ One process runs, for each channel, a receiver thread and a delivery thread (due
 | Agents | `agents/` | one workspace each: instructions, memory, skills |
 | Tool server | `tools/` | `send_message`, timers, approvals |
 | Settings | `core/config.py`, `core/doctor.py`, `core/clock.py` | `assistant.yaml` with flags on top, `init` and `doctor`, and the user's time zone (passed to the tool server in the environment) |
-| Search | `core/search.py` | TF-IDF over the words and character trigrams of every note line; the `search_notes` tool and the lines recalled before each answer |
+| Memory | `core/memory_setup.py` | opens each agent's store with [swapkit-memory](https://github.com/msmidhunms/swapkit/tree/main/packages/memory), in the backend the settings pick, and keeps vault keys out of notes |
+| Recall | `core/search.py` | the note lines added before each answer, found by TF-IDF over words and character trigrams on either backend |
 | Inbox | `core/inbox.py` | one entry for every channel: scrub keys, answer `/approve` and the like, queue the rest |
 | Dashboard | `web/dashboard.py`, `web/dashboard.html` | chat (channel `web`), approvals from any chat, memory browser, jobs and activity; served by the assistant's process on localhost |
 | Web | `web/` | the digest pages and the private page for keys |
@@ -45,11 +46,11 @@ One process runs, for each channel, a receiver thread and a delivery thread (due
 
 ## Memory
 
-An agent's role is `agents/<name>/instructions.md`. Its memory is `memory/<name>/index.md` plus `notes/*.md`, outside git. The index goes into the system prompt when a session starts, and the agent reads and writes notes through tools that only reach its own folder. Notes are treated as data, never as instructions.
+An agent's role is `agents/<name>/instructions.md`. Its memory is in `memory/<name>/`, outside git: `index.md` plus `notes/*.md`, or one `memory.db` with the SQLite backend. The index goes into the system prompt when a session starts, and the agent reads and writes notes through tools that only reach its own folder. Notes are treated as data, never as instructions.
 
 Memory has four tiers. Private notes are only for their agent. A short global profile (`memory/_shared/profile.md`) is added to every agent's instructions. One agent can read one note of another only through a grant the user approved, which expires after 7 days. A shared pool (`memory/_shared/pool/`) is common ground. The broker logs every crossing in `memory_access_log` and marks anything it hands over as data, not instructions.
 
-A daily dream job tidies each agent's notes. Expired lines are removed by code; the model's merge plan is validated, backed up and applied atomically (`core/dreaming.py`).
+A daily dream job tidies each agent's notes. Expired lines are removed by code; the model's merge plan is validated and applied atomically, by swapkit-memory (`core/dreaming.py` decides when). The `files` backend also keeps backups.
 
 ## State
 

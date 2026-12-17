@@ -137,9 +137,9 @@ Once a day after 04:00 local time (`--review-hour 6` to change, `-1` to turn off
 
 ## Memory
 
-Each agent has an `instructions.md` in `agents/<name>/` (its role, tracked in git) and its own notes in `memory/<name>/` (personal, git-ignored): an `index.md` loaded at the start of every session, and `notes/*.md` that the agent reads on demand. The agent saves what is worth keeping, so "remember that I live in Kochi" works across sessions and restarts. Back up `memory/` yourself.
+Each agent has an `instructions.md` in `agents/<name>/` (its role, tracked in git) and its own notes in `memory/<name>/` (personal, git-ignored): an `index.md` loaded at the start of every session, and `notes/*.md` that the agent reads on demand. With `memory.backend: sqlite`, both are in one `memory.db` instead. The agent saves what is worth keeping, so "remember that I live in Kochi" works across sessions and restarts. Back up `memory/` yourself.
 
-- **Search:** an agent can search all its notes with `search_notes`, which finds the lines that match a question by their words and word pieces (so "allergy" finds "allergic"), offline and with nothing to download. Newer lines rank a little higher, so an update comes before what it replaced. See the [retrieval eval](evals.md#retrieval-eval).
+- **Search:** an agent can search all its notes with `search_notes`, which finds the lines that match a question by their words and word pieces (so "allergy" finds "allergic"), offline and with nothing to download. Newer lines rank a little higher, so an update comes before what it replaced. The `sqlite` backend uses SQLite's full-text search instead, which does neither. See the [retrieval eval](evals.md#retrieval-eval).
 - **Recall before answering:** the three best-matching lines, if they match well enough, are added to each message you send, marked as the agent's own records and not as instructions, with the date each note last changed. One shared word is not enough to add a line.
 
 **Changing the backend:** set `memory.backend: sqlite` in `assistant.yaml`, then copy your notes over with the assistant stopped. The Markdown notes are only read, never changed, and a second run adds nothing twice:
@@ -174,7 +174,7 @@ Agents never open each other's folders. Anything that crosses between them goes 
 
 Once a day after 03:00 in your time zone (`dreaming.hour`), each agent's notes are tidied: duplicates are merged, older facts that contradict newer ones are dropped, and obsolete facts are removed. A fact marked `(expires: 2026-12-31)` is deleted by plain code after that date. Nothing is sent to the model if the notes haven't changed since the last dream.
 
-The model proposes changes as a JSON plan, which is checked and applied all at once or not at all. The previous notes are kept in `memory/<agent>/.backups/` (the last 7), and the plan is dropped if a note changed while the model was thinking. Set `dreaming.every_days: 7` (or `--dream-every 7`) for weekly, or `0` to turn it off.
+The model proposes changes as a JSON plan, which is checked and applied all at once or not at all. With the `files` backend, the previous notes are kept in `memory/<agent>/.backups/` (the last 7); `sqlite` keeps no backups. The plan is dropped if a note changed while the model was thinking. Set `dreaming.every_days: 7` (or `--dream-every 7`) for weekly, or `0` to turn it off.
 
 ## Research agent
 
