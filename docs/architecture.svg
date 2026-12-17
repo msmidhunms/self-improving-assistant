@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 790" width="1280" height="790" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Self-improving assistant architecture</title>
+  <desc>Messages from Telegram or the console go through the receiver into the events table, then the worker, router, agent session and LLM backend; replies go through the tool server, outbox and delivery back to the user. The worker writes the final reply to the outbox; tools add extra messages, notes and timers; approvals gate memory grants, profile facts and new agents; daily jobs tidy memory, offer agents and publish the digest.</desc>
+
+  <defs>
+    <!-- 3D block: darker copies of the shape stacked down-right as the extruded side, plus a soft shadow -->
+    <filter id="block" x="-15%" y="-20%" width="135%" height="160%" color-interpolation-filters="sRGB">
+      <feComponentTransfer in="SourceGraphic" result="side">
+        <feFuncR type="linear" slope="0.45"/><feFuncG type="linear" slope="0.45"/><feFuncB type="linear" slope="0.45"/>
+      </feComponentTransfer>
+      <feOffset in="side" dx="1" dy="1" result="o1"/><feOffset in="side" dx="2" dy="2" result="o2"/><feOffset in="side" dx="3" dy="3" result="o3"/><feOffset in="side" dx="4" dy="4" result="o4"/><feOffset in="side" dx="5" dy="5" result="o5"/><feOffset in="side" dx="6" dy="6" result="o6"/><feOffset in="side" dx="7" dy="7" result="o7"/><feOffset in="side" dx="8" dy="8" result="o8"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>
+      <feOffset in="blur" dx="12" dy="16" result="sh"/>
+      <feFlood flood-color="#000" flood-opacity="0.55"/>
+      <feComposite in2="sh" operator="in" result="shadow"/>
+      <feMerge><feMergeNode in="shadow"/><feMergeNode in="o1"/><feMergeNode in="o2"/><feMergeNode in="o3"/><feMergeNode in="o4"/><feMergeNode in="o5"/><feMergeNode in="o6"/><feMergeNode in="o7"/><feMergeNode in="o8"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a323d"/><stop offset="1" stop-color="#151a21"/></linearGradient>
+    <linearGradient id="faceMem" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b3a5c"/><stop offset="1" stop-color="#0c1c2e"/></linearGradient>
+    <linearGradient id="faceGrd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a1d22"/><stop offset="1" stop-color="#241012"/></linearGradient>
+    <linearGradient id="faceJob" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c4a2c"/><stop offset="1" stop-color="#0d2216"/></linearGradient>
+    <linearGradient id="faceDb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a4614"/><stop offset="1" stop-color="#2a200a"/></linearGradient>
+  </defs>
+  <style>
+    .bg { fill: #0d1117; }
+    .box, .pill, .mem, .grd, .job, .cyl { filter: url(#block); }
+    .box { fill: url(#face); stroke: #30363d; stroke-width: 1.5; }
+    .hot { stroke: #58a6ff; }
+    .panel { fill: none; stroke: #30363d; stroke-dasharray: 4 4; }
+    .t { fill: #e6edf3; font-size: 15px; font-weight: 600; text-anchor: middle; }
+    .s { fill: #8b949e; font-size: 11.5px; text-anchor: middle; }
+    .h { fill: #8b949e; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; }
+    .title { fill: #e6edf3; font-size: 22px; font-weight: 700; }
+    .line { fill: none; stroke: #3d444d; stroke-width: 2; }
+    .flow { fill: none; stroke-width: 2; stroke-dasharray: 6 8; animation: flow 1s linear infinite; }
+    .in { stroke: #58a6ff; }
+    .out { stroke: #3fb950; }
+    .side { stroke: #d29922; opacity: .7; }
+    .deny { stroke: #f85149; opacity: .75; }
+    .mline { stroke: #58a6ff; opacity: .6; }
+    .lbl { fill: #8b949e; font-size: 10.5px; paint-order: stroke; stroke: #0d1117; stroke-width: 4px; }
+    .pill { fill: url(#face); stroke: #30363d; }
+    .mem { fill: url(#faceMem); stroke: #2e6fb0; }
+    .grd { fill: url(#faceGrd); stroke: #a1353a; }
+    .job { fill: url(#faceJob); stroke: #2f8a4a; }
+    .db { fill: url(#faceDb); stroke: #c99a2e; stroke-width: 1.5; }
+    .pulse { animation: pulse 3s ease-in-out infinite; }
+    .p2 { animation-delay: 1s; }
+    .p3 { animation-delay: 2s; }
+    .think { animation: think 6s ease-in-out infinite; }
+    @keyframes flow { to { stroke-dashoffset: -14; } }
+    @keyframes pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+    @keyframes think { 0%, 30%, 60%, 100% { stroke: #30363d; } 40%, 50% { stroke: #58a6ff; } }
+    @media (prefers-reduced-motion: reduce) {
+      .flow, .pulse, .think { animation: none; }
+      .dot { display: none; }
+    }
+  </style>
+
+  <rect class="bg" width="1280" height="790" rx="16"/>
+  <text class="title" x="30" y="44">Self-improving assistant</text>
+  <text class="s" x="30" y="66" style="text-anchor:start">one process · every input is a row in SQLite · one path to test, replay and recover</text>
+
+  <!-- links (drawn under the boxes) -->
+  <path id="inPath" class="flow in" d="M160,200 H1030"/>
+  <path id="outPath" class="flow out" d="M1030,222 H585 V345 H470 V425 H95 V235"/>
+  <path id="schedPath" class="flow side" d="M335,335 H425 V240"/>
+  <path class="flow in" d="M1140,235 V290"/>
+  <path class="flow side" d="M755,130 V165"/>
+  <path class="flow side" d="M925,130 V165"/>
+  <path class="flow mline" d="M925,290 V235"/>
+  <path class="flow out" d="M1060,290 V268 H612 V302"/>
+  <path class="flow mline" d="M1030,316 H990"/>
+  <path class="flow mline" d="M990,326 H1030"/>
+  <path class="flow side" d="M1100,290 V252 H170 V335 H195"/>
+  <path id="spawnPath" class="flow deny" d="M705,235 V276 H662 V590 H700"/>
+  <path class="flow deny" d="M1030,368 H1000 V568"/>
+  <path class="flow deny" d="M840,568 V500"/>
+  <path class="flow deny" d="M700,610 H560 V365"/>
+  <path class="flow deny" d="M990,600 H1018 V460 H1030"/>
+  <path class="flow deny" d="M1250,460 H1266 V96 H982"/>
+  <path class="flow deny" d="M330,228 H362 V648 H760 V632"/>
+  <path class="flow side" d="M845,690 V632"/>
+  <path class="flow side" d="M660,705 H686 V470 H700"/>
+  <path class="flow side" d="M1140,690 V632"/>
+  <path class="flow out" d="M1030,712 H1015 V665 H612 V365"/>
+
+  <!-- link labels -->
+  <text class="lbl" x="761" y="150">which agents exist</text>
+  <text class="lbl" x="931" y="150">load chosen agent</text>
+  <text class="lbl" x="931" y="284">memory index</text>
+  <text class="lbl" x="1146" y="252">tool calls ⇅</text>
+  <text class="lbl" x="760" y="264">send_message</text>
+  <text class="lbl" x="826" y="248">set timers</text>
+  <text class="lbl" x="628" y="440">spawn?</text>
+  <text class="lbl" x="846" y="538">grant · fact</text>
+  <text class="lbl" x="575" y="604">asks you</text>
+  <text class="lbl" x="372" y="644">your yes / no</text>
+  <text class="lbl" x="851" y="652">offer</text>
+  <text class="lbl" x="900" y="661">summary</text>
+  <text class="lbl" x="1146" y="668">page</text>
+  <text class="lbl" x="1022" y="530">yes</text>
+
+  <!-- moving messages -->
+  <circle class="dot" r="6" fill="#58a6ff">
+    <animateMotion dur="6s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#inPath"/></animateMotion>
+  </circle>
+  <circle class="dot" r="6" fill="#3fb950">
+    <animateMotion dur="6s" repeatCount="indefinite" keyPoints="0;0;1" keyTimes="0;0.5;1" calcMode="linear"><mpath href="#outPath"/></animateMotion>
+  </circle>
+  <circle class="dot" r="5" fill="#d29922">
+    <animateMotion dur="4s" begin="1.5s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;0.4;1" calcMode="linear"><mpath href="#schedPath"/></animateMotion>
+  </circle>
+  <circle class="dot" r="5" fill="#f85149">
+    <animateMotion dur="9s" begin="3s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;0.35;1" calcMode="linear"><mpath href="#spawnPath"/></animateMotion>
+  </circle>
+
+  <!-- agents -->
+  <text class="h" x="690" y="54">AGENTS · INSTRUCTIONS + TOOLS + OWN MEMORY</text>
+  <rect class="panel" x="690" y="62" width="300" height="68" rx="10"/>
+  <rect class="pill" x="702" y="80" width="70" height="32" rx="16"/><text class="s" x="737" y="100" style="fill:#e6edf3">assistant</text>
+  <rect class="pill" x="778" y="80" width="66" height="32" rx="16"/><text class="s" x="811" y="100" style="fill:#e6edf3">research</text>
+  <rect class="pill" x="850" y="80" width="56" height="32" rx="16"/><text class="s" x="878" y="100" style="fill:#e6edf3">career</text>
+  <rect class="pill job pulse p3" x="912" y="80" width="68" height="32" rx="16"/><text class="s" x="946" y="100" style="fill:#e6edf3">spawned</text>
+
+  <!-- main lane -->
+  <rect class="box" x="30" y="165" width="130" height="70" rx="12"/>
+  <text class="t" x="95" y="195">You</text><text class="s" x="95" y="215">Telegram · console</text>
+
+  <rect class="box" x="200" y="165" width="130" height="70" rx="12"/>
+  <text class="t" x="265" y="190">Receiver</text><text class="s" x="265" y="208">dedupes redelivery</text><text class="s" x="265" y="223">/research → agent</text>
+
+  <g class="cyl">
+    <path class="db" d="M370,175 v50 a55,10 0 0 0 110,0 v-50"/>
+    <ellipse class="db" cx="425" cy="175" rx="55" ry="10"/>
+    <text class="t" x="425" y="207">events</text><text class="s" x="425" y="223">SQLite inbox</text>
+  </g>
+
+  <rect class="box" x="520" y="165" width="130" height="70" rx="12"/>
+  <text class="t" x="585" y="190">Worker</text><text class="s" x="585" y="208">batches per chat</text><text class="s" x="585" y="223">retries after crash</text>
+
+  <rect class="box think" x="690" y="165" width="130" height="70" rx="12"/>
+  <text class="t" x="755" y="190">Router</text><text class="s" x="755" y="208">picks agent name(s)</text><text class="s" x="755" y="223">or proposes one</text>
+
+  <rect class="box" x="860" y="165" width="130" height="70" rx="12"/>
+  <text class="t" x="925" y="190">Session</text><text class="s" x="925" y="208">runs the LLM as</text><text class="s" x="925" y="223">the chosen agent</text>
+
+  <rect class="box hot" x="1030" y="165" width="220" height="70" rx="12"/>
+  <text class="t" x="1140" y="190">LLM backend</text><text class="s" x="1140" y="208">Claude CLI · OpenAI-compatible</text><text class="s" x="1140" y="223">echo (tests)</text>
+
+  <!-- delivery thread -->
+  <text class="h" x="180" y="282">DELIVERY THREAD</text>
+  <rect class="panel" x="180" y="290" width="170" height="180" rx="10"/>
+  <rect class="box" x="195" y="305" width="140" height="60" rx="12"/>
+  <text class="t" x="265" y="330">Scheduler</text><text class="s" x="265" y="348">fires due timers</text>
+  <rect class="box" x="195" y="395" width="140" height="60" rx="12"/>
+  <text class="t" x="265" y="420">Delivery</text><text class="s" x="265" y="438">sends outbox rows</text>
+
+  <!-- outbox -->
+  <g class="cyl">
+    <path class="db" d="M530,300 v50 a55,10 0 0 0 110,0 v-50"/>
+    <ellipse class="db" cx="585" cy="300" rx="55" ry="10"/>
+    <text class="t" x="585" y="332">outbox</text><text class="s" x="585" y="348">reply + done, 1 tx</text>
+  </g>
+
+  <!-- memory -->
+  <text class="h" x="700" y="282">MEMORY · FOUR TIERS</text>
+  <rect class="panel" x="700" y="290" width="290" height="210" rx="10"/>
+  <rect class="mem" x="715" y="312" width="260" height="50" rx="10"/>
+  <text class="t" x="845" y="333">Private notes</text><text class="s" x="845" y="350">per agent · own folder only</text>
+  <rect class="mem pulse" x="715" y="372" width="260" height="56" rx="10"/>
+  <text class="t" x="845" y="395">Memory broker</text><text class="s" x="845" y="413">7-day grants · every crossing logged</text>
+  <rect class="mem" x="715" y="438" width="260" height="50" rx="10"/>
+  <text class="t" x="845" y="459">Shared pool + profile</text><text class="s" x="845" y="476">common ground for all agents</text>
+
+  <!-- tools + spawner -->
+  <rect class="box" x="1030" y="290" width="220" height="90" rx="12"/>
+  <text class="t" x="1140" y="315">Tool server</text><text class="s" x="1140" y="334">send_message · timers · notes</text><text class="s" x="1140" y="350">asks for note access, profile facts</text><text class="s" x="1140" y="366">chat taken from env, not the model</text>
+  <rect class="box" x="1030" y="430" width="220" height="60" rx="12"/>
+  <text class="t" x="1140" y="455">Spawner</text><text class="s" x="1140" y="473">creates an approved agent</text>
+
+  <!-- guardrails + web -->
+  <text class="h" x="180" y="560">GUARDRAILS</text>
+  <rect class="grd" x="180" y="568" width="170" height="64" rx="10"/>
+  <text class="t" x="265" y="592">Key vault</text><text class="s" x="265" y="610">keys to env, not models</text><text class="s" x="265" y="624">scrubbed when saved</text>
+  <rect class="grd" x="700" y="568" width="290" height="64" rx="10"/>
+  <text class="t" x="845" y="594">Approvals</text><text class="s" x="845" y="613">you tap yes or no · timeout = deny</text>
+  <rect class="box" x="1030" y="568" width="220" height="64" rx="12"/>
+  <text class="t" x="1140" y="594">Web pages</text><text class="s" x="1140" y="613">digest pages · private keys page</text>
+
+  <!-- daily jobs -->
+  <text class="h" x="400" y="682">DAILY JOBS · SAME PROCESS · USE THE LLM</text>
+  <rect class="job pulse" x="400" y="690" width="260" height="60" rx="12"/>
+  <text class="t" x="530" y="715">03:00 · Dreaming</text><text class="s" x="530" y="734">tidies each agent's notes</text>
+  <rect class="job pulse p2" x="700" y="690" width="290" height="60" rx="12"/>
+  <text class="t" x="845" y="715">04:00 · Topic review</text><text class="s" x="845" y="734">finds a recurring topic · offers an agent</text>
+  <rect class="job pulse p3" x="1030" y="690" width="220" height="60" rx="12"/>
+  <text class="t" x="1140" y="715">07:00 · Research digest</text><text class="s" x="1140" y="734">scan · rank · page · summary</text>
+
+  <!-- legend -->
+  <g font-size="11.5" fill="#8b949e">
+    <circle cx="40" cy="700" r="5" fill="#58a6ff"/><text x="52" y="704">message</text>
+    <circle cx="40" cy="722" r="5" fill="#3fb950"/><text x="52" y="726">reply / outgoing</text>
+    <circle cx="40" cy="744" r="5" fill="#d29922"/><text x="52" y="748">timers · jobs · routing</text>
+    <circle cx="40" cy="766" r="5" fill="#f85149"/><text x="52" y="770">needs your approval</text>
+  </g>
+</svg>

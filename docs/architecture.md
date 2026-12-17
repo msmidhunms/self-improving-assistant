@@ -4,22 +4,7 @@ Phases 0 to 3 and most of phase 4 are built: the router, approvals, the spawner 
 
 ## Flow
 
-```
- Telegram / console ──> receiver ──> events (inbox) ──────┐
-                        ("/research ..." picks            │ pending messages of
-                         an agent directly)               │ one chat are merged
-                                                          v
- timers ──> scheduler (fires due timers) ───────────> worker ─> router ─> session ─> LLM backend
-                                                         │          │            │
-                                                         │          │            └─> tools: timers,
-                                                         │          │                send_message, notes
-                                                         │          └─ the chosen agent's instructions
-                                                         │             and memory index
-                                                         v
-                                                      outbox ──> delivery ──> Telegram / console
-
- Daily jobs in the same process: dreaming (notes), topic review, research digest
-```
+<p align="center"><img src="architecture.svg" alt="Architecture diagram: message flow, memory tiers, approvals and daily jobs" width="100%"></p>
 
 All input becomes a row in `events`, so there is one path to test, replay and recover.
 

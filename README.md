@@ -37,25 +37,7 @@ Each result is explained, with its limits, in the section linked from it. All co
 
 ## Architecture
 
-```
- Telegram / console ──> receiver ──> inbox ───────────────┐
-                        (sends "/research ..."            │ pending messages of
-                         to the research agent)           │ one chat are merged
-                                                          v
- timers ──> scheduler (fires due timers) ───────────> worker ─> router ─> session ─> LLM backend
-                                                         │          │            │
-                                                         │          │            └─> tools: timers,
-                                                         │          │                send_message, notes
-                                                         │          └─ the chosen agent's instructions
-                                                         │             and memory index
-                                                         v
-                                                      outbox ──> delivery ──> Telegram / console
-
- Also running in the same process:
-   dreaming (daily, after 03:00)  tidies each agent's notes
-   topic review (daily, after 04:00)  offers an agent for a topic you keep coming back to
-   research digest (daily, after 07:00)  scans sources, ranks, writes a page, sends the summary
-```
+<p align="center"><img src="docs/architecture.svg" alt="Architecture: messages flow from Telegram or the console through the receiver, events table, worker, router, agent session and LLM backend; replies return through the tool server, outbox and delivery. Memory tiers, guardrails and daily jobs sit alongside." width="100%"></p>
 
 More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 
