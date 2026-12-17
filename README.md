@@ -8,9 +8,9 @@
 [![uv](https://img.shields.io/badge/uv-managed-blueviolet)](https://docs.astral.sh/uv/)
 [![Ruff](https://img.shields.io/badge/code%20style-ruff-orange)](https://github.com/astral-sh/ruff)
 
-An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram, the terminal or a local dashboard, sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
+An always-on personal assistant that keeps its own notes, tidies them every night, follows research for you, and is measured by an eval suite instead of demos. It chats on Telegram, Slack, email, the terminal or a local dashboard, several at once, sets reminders and schedules, and is built from specialist agents that each have their own instructions and memory.
 
-> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram, the terminal and a local dashboard, one settings file with a setup check, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. Agents share memory only through a broker with expiring, logged grants. Evals measure the router, the review and the effect of seeding. A vault keeps keys out of memory and logs, and a red team tests the tools, key leaks and prompt injection. Not built yet: container isolation and a comparison of isolated against monolithic deployment.
+> **Status:** early development, built in phases (see the [roadmap](#roadmap)). Working today: chat on Telegram, Slack, email, the terminal and a local dashboard, one settings file with a setup check, reminders and schedules, four agents with a router that picks the right one, per-agent memory, nightly note tidying, and a daily research digest. A memory benchmark compares dreaming schedules. New agents can be created on demand with your approval. A daily review notices topics you keep coming back to. Agents share memory only through a broker with expiring, logged grants. Evals measure the router, the review and the effect of seeding. A vault keeps keys out of memory and logs, and a red team tests the tools, key leaks and prompt injection. Not built yet: container isolation and a comparison of isolated against monolithic deployment.
 
 ## What it does
 
@@ -20,6 +20,7 @@ An always-on personal assistant that keeps its own notes, tidies them every nigh
 - **Remembers you:** each agent keeps notes between conversations, searches them offline, and sees the lines that match your message before it answers.
 - **Improves its memory:** a nightly job merges duplicates, drops facts that newer ones contradict, and removes expired facts.
 - **Follows research:** a daily digest of new arXiv papers and AI blog posts, ranked for your interests, plus a chat with the research agent about it.
+- **Where you already are:** Telegram, Slack and email, side by side with `channels: [telegram, slack, email]`. Only people you list are answered, and email from your address counts only when your provider verified it.
 - **A dashboard:** chat, Allow and Deny for approvals, a memory browser (search, edit, forget, and see which message led to a note), and every reminder and job, at `http://127.0.0.1:8765/`.
 - **One settings file:** `assistant.yaml`, written by `python -m core init` and checked by `python -m core doctor`, including your time zone.
 - **Any model:** Claude through the Claude Code CLI, OpenAI's Codex CLI, or any OpenAI-compatible server such as Ollama.
@@ -50,7 +51,7 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 |---|---|---|
 | `core/` | database, worker, sessions, timers, memory and its search, dreaming, settings and `doctor`, the key vault | working |
 | `llm/` | backend interface; Claude CLI, Codex CLI, OpenAI-compatible and echo backends | working |
-| `channels/` | Telegram and console | working |
+| `channels/` | Telegram, Slack (Socket Mode), email (IMAP and SMTP) and console | working |
 | `tools/` | tool functions and the MCP server that offers them to Claude | working |
 | `agents/`, `spawned/` | one folder per agent: `agent.json` (role, tools) and `instructions.md`; `research/` also holds the digest code; `spawned/` holds agents created on demand | `assistant`, `research`, `career`, `learning` working |
 | `web/` | the dashboard, the digest pages and the private page for keys | working |
@@ -76,7 +77,7 @@ Backends: `claude` (a recent, logged-in Claude Code CLI), `codex` (a logged-in C
 
 ## Docs
 
-- [Using the assistant](docs/usage.md): [settings](docs/usage.md#settings), [models](docs/usage.md#models), [dashboard](docs/usage.md#dashboard), Telegram, [keys and secrets](docs/usage.md#keys-and-secrets), [reminders](docs/usage.md#reminders-and-schedules), [agents and routing](docs/usage.md#agents-and-routing), [new agents](docs/usage.md#new-agents-on-demand), [topic review](docs/usage.md#noticing-topics-you-keep-coming-back-to), [memory](docs/usage.md#memory), [sharing](docs/usage.md#sharing-between-agents), [dreaming](docs/usage.md#dreaming), [research agent](docs/usage.md#research-agent)
+- [Using the assistant](docs/usage.md): [settings](docs/usage.md#settings), [Slack](docs/usage.md#slack), [email](docs/usage.md#email), [models](docs/usage.md#models), [dashboard](docs/usage.md#dashboard), Telegram, [keys and secrets](docs/usage.md#keys-and-secrets), [reminders](docs/usage.md#reminders-and-schedules), [agents and routing](docs/usage.md#agents-and-routing), [new agents](docs/usage.md#new-agents-on-demand), [topic review](docs/usage.md#noticing-topics-you-keep-coming-back-to), [memory](docs/usage.md#memory), [sharing](docs/usage.md#sharing-between-agents), [dreaming](docs/usage.md#dreaming), [research agent](docs/usage.md#research-agent)
 - [Evals](docs/evals.md): [memory benchmark](docs/evals.md#memory-benchmark), [retrieval](docs/evals.md#retrieval-eval), [routing](docs/evals.md#routing-eval), [topic review](docs/evals.md#topic-review-eval), [seeding](docs/evals.md#seeding-eval), [red team](docs/evals.md#red-team)
 - [Architecture](docs/architecture.md): components, interfaces, state and known gaps
 

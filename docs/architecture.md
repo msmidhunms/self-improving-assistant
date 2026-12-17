@@ -8,13 +8,13 @@ Phases 0 to 3 and most of phase 4 are built: the router, approvals, the spawner 
 
 All input becomes a row in `events`, so there is one path to test, replay and recover.
 
-One process runs a receiver thread, the worker on the main thread, a delivery thread (due timers and outbox), and one thread each for dreaming and the digest. Each thread has its own SQLite connection.
+One process runs, for each channel, a receiver thread and a delivery thread (due timers and outbox); the worker on the main thread; the dashboard; and one thread each for dreaming, the topic review and the digest. Each thread has its own SQLite connection.
 
 ## Components
 
 | Component | Folder | Responsibility |
 |---|---|---|
-| Channels | `channels/` | turn incoming messages into events and deliver outbox rows |
+| Channels | `channels/` | turn incoming messages into events and deliver outbox rows: Telegram, Slack, email, console; each runs its own receive and delivery thread |
 | Worker | `core/` | claim pending events, run them, record the result |
 | Scheduler | `core/` | turn due timers into events with `source=scheduler`, for the agent that set them |
 | Research digest | `agents/research/` | scan sources, pick items, write the page, queue the summary |
@@ -86,6 +86,8 @@ Event status moves `pending` → `processing` → `done` or `failed`.
 - A note changed during a session shows in the index only when the next session starts.
 - The open-weights backend's tool loop has been tested only against a fake server.
 - Folder rules alone do not enforce isolation. Phase 5 adds container boundaries.
+- The Slack and email channels are tested against stand-ins for Slack's API and for mail servers, not against a live workspace or mailbox.
+- Email trusts the receiving server's Authentication-Results header. A provider that does not add one, or a mailbox reachable through a server that copies one from outside, weakens the sender check.
 - The dashboard has no password: it relies on listening on localhost and refusing other host names and sites. Anyone with an account on the same computer can use it.
 - The Codex backend is tested against the command line of Codex 0.178, not a live account, and passes its MCP server with `-c`, which Codex marks as deprecated. Its isolation relies on Codex's feature switches and read-only sandbox, which is weaker than Claude's empty tool list.
 - Memory search ranks an outdated line first for about 4 in 10 facts that changed; the date shown with each line is what lets the model prefer the newer one.
