@@ -142,6 +142,15 @@ Each agent has an `instructions.md` in `agents/<name>/` (its role, tracked in gi
 - **Search:** an agent can search all its notes with `search_notes`, which finds the lines that match a question by their words and word pieces (so "allergy" finds "allergic"), offline and with nothing to download. Newer lines rank a little higher, so an update comes before what it replaced. See the [retrieval eval](evals.md#retrieval-eval).
 - **Recall before answering:** the three best-matching lines, if they match well enough, are added to each message you send, marked as the agent's own records and not as instructions, with the date each note last changed. One shared word is not enough to add a line.
 
+**Changing the backend:** set `memory.backend: sqlite` in `assistant.yaml`, then copy your notes over with the assistant stopped. The Markdown notes are only read, never changed, and a second run adds nothing twice:
+
+```sh
+uv run python -m scripts.migrate_memory --dry-run   # shows what would be copied
+uv run python -m scripts.migrate_memory
+```
+
+It copies from `files` only. Notes written to SQLite later are not copied back if you switch to `files` again.
+
 Notes are capped at 8000 characters and 200 per agent. A chat resumes its model session for 30 minutes after the last reply, then starts fresh with the last 5 exchanges carried over.
 
 ## Sharing between agents
