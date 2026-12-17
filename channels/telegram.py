@@ -75,7 +75,7 @@ class Telegram:
             return None
         try:
             self.call("answerCallbackQuery", callback_query_id=query["id"])  # stops the spinner
-        except (OSError, http.client.HTTPException, ValueError):
+        except OSError, http.client.HTTPException, ValueError:
             pass
         text = f"/{match[1]} {match[2]}"
         return Event(Source.USER, text, self.name, chat_id, external_id=f"button-{query['id']}")

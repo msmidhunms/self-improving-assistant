@@ -50,7 +50,7 @@ class Slack:
         self.bot_user = None
 
     @classmethod
-    def connect(cls, bot_token: str, app_token: str, allowed_users: set[str]) -> "Slack":
+    def connect(cls, bot_token: str, app_token: str, allowed_users: set[str]) -> Slack:
         from slack_sdk import WebClient
         from slack_sdk.socket_mode.builtin import SocketModeClient
 

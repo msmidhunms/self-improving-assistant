@@ -3,7 +3,7 @@
 **An always-on personal assistant that remembers, tidies its own memory, and proves it with evals.**
 
 [![CI](https://github.com/msmidhunms/self-improving-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/msmidhunms/self-improving-assistant/actions/workflows/ci.yml)
-[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)](pyproject.toml)
+[![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![uv](https://img.shields.io/badge/uv-managed-blueviolet)](https://docs.astral.sh/uv/)
 [![Ruff](https://img.shields.io/badge/code%20style-ruff-orange)](https://github.com/astral-sh/ruff)

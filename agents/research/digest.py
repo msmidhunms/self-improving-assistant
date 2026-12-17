@@ -102,7 +102,7 @@ def _date(text: str | None) -> datetime | None:
         try:
             parsed = parse((text or "").strip())
             return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             continue
     return None
 
@@ -188,7 +188,7 @@ def _check(plan: dict, count: int, top_n: int) -> list[tuple[int, float, str]]:
     for pick in picks[:top_n]:
         try:
             index, score, why = int(pick["id"]), float(pick["score"]), str(pick["why"])
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             raise ValueError("each pick needs id, score and why") from None
         if not 1 <= index <= count or index in used or not 0 <= score <= 10:
             raise ValueError("ids must be unique numbers from the list and scores 0 to 10")

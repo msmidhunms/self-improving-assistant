@@ -148,7 +148,7 @@ class Email:
         finally:
             try:
                 imap.logout()
-            except (OSError, imaplib.IMAP4.error):
+            except OSError, imaplib.IMAP4.error:
                 pass
         return events
 

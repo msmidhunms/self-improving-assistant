@@ -33,7 +33,7 @@ def zone() -> tzinfo:
     if name:
         try:
             return ZoneInfo(name)
-        except (ZoneInfoNotFoundError, ValueError):
+        except ZoneInfoNotFoundError, ValueError:
             pass  # checked at startup; never fail a reminder over it
     return datetime.now().astimezone().tzinfo
 

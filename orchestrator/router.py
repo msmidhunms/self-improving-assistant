@@ -87,7 +87,7 @@ def _check(plan: dict, specialists: set[str], existing: set[str]) -> tuple:
         raise ValueError(f'"decision" must be one of {", ".join(DECISIONS)}')
     try:
         confidence = float(plan["confidence"])
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         raise ValueError('"confidence" must be a number from 0 to 1') from None
     if not 0 <= confidence <= 1:
         raise ValueError('"confidence" must be a number from 0 to 1')
