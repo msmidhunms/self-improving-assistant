@@ -41,7 +41,7 @@ Each result is explained, with its limits, in the section linked from it. All co
 
 ## Architecture
 
-<p align="center"><img src="docs/architecture.svg" alt="Architecture: messages flow from Telegram or the console through the receiver, events table, worker, router, agent session and LLM backend; replies return through the tool server, outbox and delivery. Memory tiers, guardrails and daily jobs sit alongside." width="100%"></p>
+<p align="center"><img src="docs/architecture.svg" alt="Architecture: you write from Telegram, Slack, email, the dashboard or the terminal; messages flow through the receiver, events table, worker, router, agent session and LLM backend; replies return through the tool server, outbox and delivery. Memory tiers, guardrails and daily jobs sit alongside." width="100%"></p>
 
 More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 
