@@ -28,7 +28,8 @@ INDEX_LINE = re.compile(r"- \[([a-z0-9-]+)\]\(notes/[a-z0-9-]+\.md\) — (.*)")
 MEMORY_GUIDE = """## Your memory
 
 You keep notes between conversations. Below is the index of your notes; read one with
-`read_note` when it is relevant. Save lasting facts and preferences with `write_note`.
+`read_note` when it is relevant, or find lines across all of them with `search_notes`. Save
+lasting facts and preferences with `write_note`.
 
 - One topic per note. Update an existing note instead of creating a near-duplicate.
 - Keep notes short, and fix or delete a note when it turns out to be wrong.
