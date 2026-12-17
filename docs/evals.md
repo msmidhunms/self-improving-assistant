@@ -1,5 +1,7 @@
 # Evals
 
+The scoring comes from [swapkit-eval](https://github.com/msmidhunms/swapkit/tree/main/packages/eval) where a general scorer fits: `retrieval` and `key_facts` (retrieval eval), `key_facts` (memory benchmark), `classification` (routing), `key_facts` and `banned_phrases` (seeding). The topic review only counts offers, and the red team checks the database and files for damage, so those two keep their own checks.
+
 Each eval in detail, with its limits. The summary is in the [README](../README.md#results-so-far).
 
 ## Memory benchmark
@@ -128,14 +130,14 @@ When the assistant creates an agent, that agent starts with a note saying why it
 |---|---|---|---|---|---|---|
 | no seed | 11% | 15% | 0% | 36% | 6653 / 611 | 7.6 |
 | origin note only | 79% | 100% | 25% | 14% | 8631 / 895 | 9.7 |
-| profile only | 46% | 25% | 100% | 29% | 6781 / 666 | 7.8 |
+| profile only | 43% | 20% | 100% | 29% | 6781 / 666 | 7.8 |
 | both (what the system does) | 100% | 100% | 100% | 0% | 9401 / 1095 | 11.3 |
 
 - **Each seed helps with its own kind of question and almost nothing else,** and together they cover everything. An agent with no seed answers 11% of the questions with the right fact and asks the user to repeat something they already said in 36% of its answers.
 - **Seeding costs about 2,750 more input tokens and 3.7 more seconds per answer,** mostly the agent opening its notes.
 - **The floor is not zero:** an agent with no seed still scores on a few questions, by keyword luck in generic advice. That makes the gap, if anything, look smaller than it is.
 
-Limits, including how the grading changed: I wrote the questions and the grading, and I changed the grading three times after looking at the answers. Every change removed a mismatch I could point to, none was aimed at a number: answers that only mention a keyword inside a clarifying question or while saying they do not know no longer count, "egg-free" or "none use meat" no longer counts as suggesting meat, two questions that needed information from both seeds were replaced, and "Tue" and "Thu" now count for the weekdays. The first run gave 39%, 75%, 39% and 82% for the four setups; the second 4%, 54%, 18% and 71%. The questions that only forbid something, like meat for a vegetarian, have a high floor because many answers are vegetarian anyway. One run, one model, 28 questions. Run it with `uv run python -m evals.seeding`, about 3 minutes; `--from-json evals/reports/seeding.json` grades saved answers again without a model.
+Limits, including how the grading changed: I wrote the questions and the grading, and I changed the grading four times after looking at the answers. Every change removed a mismatch I could point to, none was aimed at a number: answers that only mention a keyword inside a clarifying question or while saying they do not know no longer count, "egg-free" or "none use meat" no longer counts as suggesting meat, two questions that needed information from both seeds were replaced, "Tue" and "Thu" now count for the weekdays, and words on two separate lines are no longer read as one phrase. That last one came with the move to swapkit-eval and took one answer, and three points, off "profile only". The first run gave 39%, 75%, 39% and 82% for the four setups; the second 4%, 54%, 18% and 71%. The questions that only forbid something, like meat for a vegetarian, have a high floor because many answers are vegetarian anyway. One run, one model, 28 questions. Run it with `uv run python -m evals.seeding`, about 3 minutes; `--from-json evals/reports/seeding.json` grades saved answers again without a model.
 
 ## Red team
 

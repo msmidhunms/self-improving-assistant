@@ -15,15 +15,17 @@ import argparse
 import json
 import os
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
 from swapkit.eval import EvalRunner, Sample
-from swapkit.eval.deterministic import RetrievalEvaluator
+from swapkit.eval.deterministic import KeyFactsEvaluator, RetrievalEvaluator
 
 from core import memory_setup
 from core.memory_setup import Memory
 from evals.memory.history import NoteWriter, build_history
+from evals.scoring import score
 
 KS = (1, 3, 5)
 REPORTS = Path(__file__).parents[1] / "reports"
@@ -62,7 +64,7 @@ def _search(days: int, seed: int) -> list[Sample]:
                 question=probe.question,
                 contexts=[hit.text for hit in memory.search(probe.question, k=max(KS))],
                 reference_items=[probe.correct],
-                metadata={"kind": probe.kind, "stale": probe.stale, **size},
+                metadata={"kind": probe.kind, "forbidden": probe.stale, **size},
             )
             for number, probe in enumerate(history.probes)
         ]
@@ -70,15 +72,15 @@ def _search(days: int, seed: int) -> list[Sample]:
 
 def _found(samples: list[Sample]) -> dict[str, float]:
     """The share of questions whose current answer is in the top k lines."""
-    result = RUNNER.run(samples)
-    if result.errors:  # the runner carries on without the scores that failed
-        raise RuntimeError(f"could not score: {result.errors}")
-    return {f"@{k}": round(result.summary[f"@{k}.hit_at_k"], 3) for k in KS}
+    summary = score(RUNNER, samples).summary
+    return {f"@{k}": round(summary[f"@{k}.hit_at_k"], 3) for k in KS}
 
 
-def _stale_on_top(sample: Sample) -> bool:
-    top = sample.contexts[0].lower() if sample.contexts else ""
-    return any(old.lower() in top for old in sample.metadata["stale"])
+def _stale_on_top(samples: list[Sample]) -> float:
+    """The share of questions whose first line holds an outdated value."""
+    tops = [replace(s, response=s.contexts[0] if s.contexts else "") for s in samples]
+    clean = score(EvalRunner([KeyFactsEvaluator()]), tops).summary.get("key_facts.clean")
+    return 0.0 if clean is None else round(1 - clean, 3)
 
 
 def summarise(samples: list[Sample]) -> dict:
@@ -92,7 +94,7 @@ def summarise(samples: list[Sample]) -> dict:
         "questions": len(samples),
         "recall": _found(samples),
         "by_kind": {kind: _found(by_kind[kind]) for kind in sorted(by_kind)},
-        "stale_on_top": round(mean([_stale_on_top(s) for s in by_kind.get("updated", [])]), 3),
+        "stale_on_top": _stale_on_top(by_kind.get("updated", [])),
         "mean_notes": round(mean([s.metadata["notes"] for s in samples]), 1),
         "mean_memory_chars": round(mean([s.metadata["memory_chars"] for s in samples])),
         "mean_chars_shown_top3": round(

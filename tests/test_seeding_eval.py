@@ -141,6 +141,12 @@ def test_an_answer_that_admits_it_does_not_know_does_not_count_as_using_the_fact
     assert run.grade(answer, question)[0] is False
 
 
+def test_words_on_two_lines_are_not_read_as_one_fact():
+    question = Question("How much rice?", "origin", ("for 2",), (), ("how many people",))
+    answer = "I need to know:\n1. How many people you're cooking for\n2. Which meals have rice"
+    assert run.grade(answer, question) == (False, True)
+
+
 def test_a_good_answer_may_still_admit_what_it_does_not_know():
     question = Question("When is the vet?", "origin", ("20 december",))
     answer = "It's on 20 December. I don't have a time or a clinic name for it yet."

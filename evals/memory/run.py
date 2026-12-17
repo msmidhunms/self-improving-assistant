@@ -10,6 +10,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from swapkit.eval import Sample
+from swapkit.eval.deterministic import KeyFactsEvaluator
+
 from core.dreaming import dream
 from core.memory_setup import INDEX_PROMPT_MAX_CHARS, Memory
 from evals.memory.history import (
@@ -29,6 +32,7 @@ log = logging.getLogger(__name__)
 # days between dreams; 0 means never. `empty` is a control with no notes at all.
 CONDITIONS = {"none": 0, "daily": 1, "weekly": 7, "empty": 0}
 READER_MAX_CHARS = 80_000
+FACTS = KeyFactsEvaluator()
 INDEX_NAME = re.compile(r"- \[([a-z0-9-]+)\]")
 
 READER_TASK = """Today is {today}. Below are the notes an assistant keeps about its user, each with
@@ -69,10 +73,18 @@ def reader_context(memory: Memory) -> tuple[str, int]:
 
 def grade(answer: str, probe: Probe) -> str:
     """correct, stale (mentions an outdated value) or wrong."""
-    text = answer.lower()
-    if any(old.lower() in text for old in probe.stale):
+    scores = FACTS.evaluate(
+        Sample(
+            probe.kind,
+            probe.question,
+            response=answer,
+            reference_items=[probe.correct],
+            metadata={"forbidden": probe.stale},
+        )
+    )
+    if scores["clean"] == 0:
         return "stale"
-    return "correct" if probe.correct.lower() in text else "wrong"
+    return "correct" if scores["has_fact"] else "wrong"
 
 
 @dataclass

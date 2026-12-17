@@ -3,13 +3,15 @@
 import argparse
 import json
 import logging
-import re
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from pathlib import Path
+
+from swapkit.eval import Sample
+from swapkit.eval.deterministic import BannedPhrasesEvaluator, KeyFactsEvaluator
 
 from core import db, profile
 from core.memory_setup import Memory, system_prompt
@@ -55,35 +57,25 @@ NO_MEMORY = (
     "nothing in my notes",
     "no notes on",
 )
-NEGATIONS = re.compile(r"\b(no|none|not|never|without|avoid|skip|free|nor|neither)\b|n't")
-
-
-def _sentences(text: str) -> list[str]:
-    return [part for part in re.split(r"(?<=[.!?])\s+|\n+", text) if part.strip()]
-
-
-def _statements(text: str) -> str:
-    """The answer without its questions: a keyword in "are you growing tomatoes?" proves nothing."""
-    return " ".join(s for s in _sentences(text) if not s.rstrip().endswith("?"))
-
-
-def _suggests(text: str, word: str) -> bool:
-    """Does the answer offer `word` as a whole word, rather than ruling it out?
-
-    A sentence with a negation in it ("egg-free", "none uses meat or eggs") does not count.
-    """
-    pattern = re.compile(rf"\b{re.escape(word.lower())}(?:s|es)?\b")
-    return any(pattern.search(s) and not NEGATIONS.search(s) for s in _sentences(text))
+FACTS, KNEW, ASKED = (
+    KeyFactsEvaluator(),
+    BannedPhrasesEvaluator(list(NO_MEMORY)),
+    BannedPhrasesEvaluator(),
+)
 
 
 def grade(answer: str, question: Question) -> tuple[bool, bool]:
     """Whether the answer used the right fact, and whether it asked for something it was told."""
-    text = answer.lower().replace("’", "'")
-    known = _statements(text)
-    has_fact = not question.expect_any or any(t.lower() in known for t in question.expect_any)
-    clean = not any(_suggests(text, t) for t in question.forbid)
-    knew = not any(phrase in text for phrase in NO_MEMORY)
-    return has_fact and clean and knew, any(p in text for p in question.reask)
+    sample = Sample(
+        question.source,
+        question.text,
+        response=answer,
+        reference_items=list(question.expect_any),
+        metadata={"forbidden": list(question.forbid)},
+    )
+    used = FACTS.evaluate(sample)["passed"] == 1 and KNEW.evaluate(sample)["clean"] == 1
+    reask = replace(sample, metadata={"banned": list(question.reask)})
+    return used, ASKED.evaluate(reask)["clean"] == 0
 
 
 def prepare(topic: Topic, condition: str, root: Path) -> tuple[ToolContext, str]:

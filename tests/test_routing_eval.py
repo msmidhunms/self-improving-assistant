@@ -75,8 +75,8 @@ def test_the_replay_of_the_shipped_rules_equals_the_router_output():
 
 def test_alternatives_are_only_accepted_when_listed():
     case = Case("c", "k", "t", "route:learning", ("route:career",))
-    assert run.accepted(case, "route:learning") and run.accepted(case, "route:career")
-    assert not run.accepted(case, "handle_self")
+    records = run.grade([case] * 3, ["route:learning", "route:career", "handle_self"]).records
+    assert [r["scores"]["classification.accepted"] for r in records] == [1, 1, 0]
 
 
 def test_headline_numbers():

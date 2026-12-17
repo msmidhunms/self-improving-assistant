@@ -8,7 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from swapkit.eval import EvalRunner, Sample
+from swapkit.eval.deterministic import ClassificationEvaluator
+from swapkit.eval.runner import Result
+
 from evals.routing.cases import Case, builtin_cases, load_extra
+from evals.scoring import pct, score
 from orchestrator.router import (
     ROUTE_MIN_CONFIDENCE,
     SPAWN_MIN_CONFIDENCE,
@@ -82,41 +87,50 @@ def run_model(cases: list[Case], router: Router, workers: int = 8) -> list[Row]:
     return [to_row(case, d) for case, d in zip(cases, decisions, strict=True)]
 
 
-def accepted(case: Case, got: str) -> bool:
-    return got == case.expected or got in case.acceptable
+# precision and recall here ask "was it sent to a specialist at all?", not "to the right one?"
+RUNNER = EvalRunner(
+    [ClassificationEvaluator({"specialist": ["route:*", "multi:*"], "spawn": ["spawn"]})]
+)
 
 
-def _pct(part: int, whole: int) -> str:
-    return f"{100 * part / whole:.0f}%" if whole else "-"
+def grade(cases: list[Case], got: list[str]) -> Result:
+    """Score the outcomes `got`, one per case and in the same order."""
+    return score(
+        RUNNER,
+        [
+            Sample(
+                case.id,
+                case.text,
+                response=outcome,
+                reference=case.expected,
+                metadata={"acceptable": list(case.acceptable)},
+            )
+            for case, outcome in zip(cases, got, strict=True)
+        ],
+    )
+
+
+def _accepted(cases: list[Case], got: list[str]) -> str:
+    return pct(grade(cases, got).summary["classification.accepted"])
 
 
 def headline(cases: list[Case], rows: list[Row]) -> dict:
     got = [r.got for r in rows]
     pairs = list(zip(cases, got, strict=True))
-    specialist = ("route", "multi")
-    pred = [g.split(":")[0] in specialist for g in got]
-    want = [c.expected.split(":")[0] in specialist for c in cases]
+    found = grade(cases, got).summary
     both_single = [
         (c, g) for c, g in pairs if c.expected.startswith("route:") and g.startswith("route:")
     ]
-    spawn_pred = [g == "spawn" for g in got]
-    spawn_want = [c.expected == "spawn" for c in cases]
     n = len(cases)
     return {
-        "strict": _pct(sum(g == c.expected for c, g in pairs), n),
-        "lenient": _pct(sum(accepted(c, g) for c, g in pairs), n),
-        "specialist_precision": _pct(
-            sum(p and w for p, w in zip(pred, want, strict=True)), sum(pred)
-        ),
-        "specialist_recall": _pct(sum(p and w for p, w in zip(pred, want, strict=True)), sum(want)),
+        "strict": pct(found["classification.exact"]),
+        "lenient": pct(found["classification.accepted"]),
+        "specialist_precision": pct(found["classification.specialist_precision"]),
+        "specialist_recall": pct(found["classification.specialist_recall"]),
         "wrong_agent": f"{sum(g != c.expected for c, g in both_single)}/{len(both_single)}",
-        "spawn_precision": _pct(
-            sum(p and w for p, w in zip(spawn_pred, spawn_want, strict=True)), sum(spawn_pred)
-        ),
-        "spawn_recall": _pct(
-            sum(p and w for p, w in zip(spawn_pred, spawn_want, strict=True)), sum(spawn_want)
-        ),
-        "false_spawns": sum(p and not w for p, w in zip(spawn_pred, spawn_want, strict=True)),
+        "spawn_precision": pct(found["classification.spawn_precision"]),
+        "spawn_recall": pct(found["classification.spawn_recall"]),
+        "false_spawns": sum(g == "spawn" != c.expected for c, g in pairs),
         "failures": sum(r.failed for r in rows),
         "tokens_in": round(sum(r.input_tokens for r in rows) / n),
         "tokens_out": round(sum(r.output_tokens for r in rows) / n),
@@ -165,8 +179,9 @@ def render(cases: list[Case], results: dict[str, list[Row]]) -> str:
     rows = []
     for category in dict.fromkeys(c.category for c in cases):
         idx = [i for i, c in enumerate(cases) if c.category == category]
-        scores = [sum(accepted(cases[i], results[m][i].got) for i in idx) for m in models]
-        rows.append([category, len(idx)] + [_pct(score, len(idx)) for score in scores])
+        mine = [cases[i] for i in idx]
+        shares = [_accepted(mine, [results[m][i].got for i in idx]) for m in models]
+        rows.append([category, len(idx), *shares])
     parts.append("Accuracy by kind of message (alternatives accepted):\n\n")
     parts.append(_table(["Kind", "n", *models], rows))
 
@@ -174,11 +189,12 @@ def render(cases: list[Case], results: dict[str, list[Row]]) -> str:
     for model in models:
         for route_min, spawn_min in THRESHOLDS:
             got = [r.replay(route_min, spawn_min) for r in results[model]]
-            ok = sum(accepted(c, g) for c, g in zip(cases, got, strict=True))
             routed = sum(g.split(":")[0] in ("route", "multi") for g in got)
             shipped = (route_min, spawn_min) == (ROUTE_MIN_CONFIDENCE, SPAWN_MIN_CONFIDENCE)
             label = f"{route_min} (shipped)" if shipped else route_min
-            rows.append([model, label, spawn_min, _pct(ok, len(cases)), routed, got.count("spawn")])
+            rows.append(
+                [model, label, spawn_min, _accepted(cases, got), routed, got.count("spawn")]
+            )
     parts.append(
         "Confidence rules replayed from the same model answers, alternatives accepted:\n\n"
     )
@@ -197,8 +213,12 @@ def render(cases: list[Case], results: dict[str, list[Row]]) -> str:
     )
 
     for model in models:
-        pairs = zip(cases, results[model], strict=True)
-        wrong = Counter((c.expected, r.got) for c, r in pairs if not accepted(c, r.got))
+        records = grade(cases, [r.got for r in results[model]]).records
+        wrong = Counter(
+            (r["reference"], r["response"])
+            for r in records
+            if not r["scores"]["classification.accepted"]
+        )
         rows = [[e, g, n] for (e, g), n in wrong.most_common(8)] or [["-", "-", 0]]
         parts.append(f"Most common misses for `{model}`:\n\n")
         parts.append(_table(["Expected", "Got", "Times"], rows))

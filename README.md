@@ -106,6 +106,7 @@ SQLite matches whole words and their beginnings, so it misses some related words
 
 ```sh
 uv add "swapkit-memory @ git+https://github.com/msmidhunms/swapkit@v0.2.0#subdirectory=packages/memory"
+uv add --dev "swapkit-eval @ git+https://github.com/msmidhunms/swapkit@v0.2.0#subdirectory=packages/eval"
 ```
 
 ## Docs
