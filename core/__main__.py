@@ -9,25 +9,21 @@ import logging
 import os
 import sys
 import threading
-from dataclasses import replace
 from pathlib import Path
 
 from agents.research import digest
 from channels.console import Console
 from channels.telegram import Telegram
-from core import agents, clock, config, db, doctor, dreaming, timers, vault, worker
+from core import clock, config, db, doctor, dreaming, inbox, timers, vault, worker
 from core.memory import ROOT
 from core.sessions import Sessions
 from llm.claude_cli import ClaudeCLI
 from llm.echo import Echo
 from llm.openai_compat import OpenAICompat
-from orchestrator import approvals, broker, topic_review
+from orchestrator import approvals, topic_review
 from orchestrator.router import Router
+from web import dashboard
 
-KEY_NOTICE = (
-    "That message had something that looks like a secret key in it, so I removed the key before "
-    "saving anything. Put keys in the vault instead: uv run python -m web.keys"
-)
 BACKENDS = {"echo": Echo, "claude": ClaudeCLI, "openai": OpenAICompat}
 
 
@@ -63,19 +59,16 @@ def receive_loop(db_path: str, channel, stop: threading.Event) -> None:
     conn = db.connect(db_path)
     while not stop.is_set():
         for event in channel.receive():
-            clean = vault.redact(event.text)
-            if clean != event.text:  # a key pasted into the chat is never saved
-                event = replace(event, text=clean)
-                db.queue_reply(conn, event.channel, event.chat_id, KEY_NOTICE)
-            if not (approvals.handle_command(conn, event) or broker.handle_command(conn, event)):
-                db.add_event(conn, agents.route(event, agents.available()))
+            inbox.accept(conn, event)
 
 
-def outbound_loop(db_path: str, channel, stop: threading.Event) -> None:
-    """Fire due timers and send replies, also while a model run is in progress."""
+def outbound_loop(db_path: str, channel, extra: tuple[str, ...], stop: threading.Event) -> None:
+    """Fire due timers and send replies, also while a model run is in progress.
+    `extra` names channels whose replies are collected elsewhere (the dashboard)."""
     conn = db.connect(db_path)
     while not stop.is_set():
-        timers.fire_due(conn, channel.name)
+        for name in (channel.name, *extra):
+            timers.fire_due(conn, name)
         approvals.expire_due(conn)
         delivered = worker.deliver(conn, channel)
         stop.wait(0.5 if delivered else 5)
@@ -117,6 +110,18 @@ def review_loop(backend, hour: int, stop: threading.Event) -> None:
             except Exception:
                 logging.exception("topic review failed; will retry")
         stop.wait(300)
+
+
+def start_dashboard(cfg: config.Config):
+    """Serve the dashboard in the background; None if the port is taken."""
+    try:
+        server = dashboard.make_server("assistant.db", ROOT / "memory", cfg.web.host, cfg.web.port)
+    except OSError as error:
+        logging.warning("dashboard not started on port %s: %s", cfg.web.port, error)
+        return None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    logging.info("dashboard: http://%s:%s/", cfg.web.host, server.server_address[1])
+    return server
 
 
 def start(loop, *args) -> threading.Thread:
@@ -234,8 +239,14 @@ def main(argv: list[str] | None = None) -> None:
     conn = db.connect("assistant.db")
     db.recover(conn)
     stop = threading.Event()
+    extra: tuple[str, ...] = ()
+    if cfg.web.enabled:
+        extra = (dashboard.CHANNEL,)
+        server = start_dashboard(cfg)
+        if server and not cfg.digest.base_url:
+            cfg.digest.base_url = f"http://{cfg.web.host}:{server.server_address[1]}"
     start(receive_loop, "assistant.db", channel, stop)
-    outbound = start(outbound_loop, "assistant.db", channel, stop)
+    outbound = start(outbound_loop, "assistant.db", channel, extra, stop)
     if cfg.dreaming.every_days > 0 and cfg.dreaming.hour >= 0 and modelled:
         start(dream_loop, make_backend(cfg), cfg.dreaming.every_days, cfg.dreaming.hour, stop)
     if cfg.review.hour >= 0 and modelled and router:

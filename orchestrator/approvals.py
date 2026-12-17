@@ -239,19 +239,51 @@ def handle_command(conn: sqlite3.Connection, event: Event, today: date | None = 
             (event.channel, event.chat_id),
         ).fetchall()
         approval_id = waiting[0]["id"] if len(waiting) == 1 else None
-    row = decide(conn, approval_id, approve, event.channel, event.chat_id) if approval_id else None
+    reply = resolve(conn, approval_id, approve, event.channel, event.chat_id, today)
+    db.queue_reply(conn, event.channel, event.chat_id, reply)
+    return True
+
+
+def resolve(
+    conn: sqlite3.Connection,
+    approval_id: int | None,
+    approve: bool,
+    channel: str,
+    chat_id: str,
+    today: date | None = None,
+) -> str:
+    """Answer one request asked in this chat, carry it out if allowed, and say what happened."""
+    row = decide(conn, approval_id, approve, channel, chat_id) if approval_id else None
     if row is None:
-        reply = "I have no open request with that number. It may have timed out or been answered."
-    elif not approve:
-        reply = (
+        return "I have no open request with that number. It may have timed out or been answered."
+    if not approve:
+        return (
             "Okay, I will not create it."
             if row["kind"] == "spawn"
             else "Okay, I will not allow that."
         )
-    else:
-        reply = _carry_out(conn, row, today or date.today())
-    db.queue_reply(conn, event.channel, event.chat_id, reply)
-    return True
+    return _carry_out(conn, row, today or date.today())
+
+
+def pending(conn: sqlite3.Connection, now: datetime | None = None) -> list[sqlite3.Row]:
+    """Every request still waiting for an answer, oldest first."""
+    return conn.execute(
+        "SELECT * FROM approvals WHERE status = 'pending' AND expires_at > ? ORDER BY id",
+        (_stamp(now or _now()),),
+    ).fetchall()
+
+
+def describe(row: sqlite3.Row) -> str:
+    """One line saying what a request would do."""
+    payload = json.loads(row["payload"])
+    if row["kind"] == "spawn":
+        return f"Create a new agent, {payload.get('name')}: {payload.get('role')}"
+    if row["kind"] == "grant":
+        return (
+            f"Let {payload.get('grantee')} read {payload.get('owner')}'s note "
+            f"{payload.get('note')} for {payload.get('days')} days"
+        )
+    return f"Tell every agent: {payload.get('fact')}"
 
 
 def expire_due(conn: sqlite3.Connection, now: datetime | None = None) -> int:

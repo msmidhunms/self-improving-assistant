@@ -23,7 +23,7 @@ STOP = frozenset(
 )
 TRIGRAM_WEIGHT = 0.5
 MIN_SCORE = 0.06  # what the search tool shows
-RECALL_MIN_SCORE = 0.12  # stricter for lines added unasked before every answer
+RECALL_MIN_SCORE = 0.2  # stricter for lines added unasked before every answer
 RECENCY_WEIGHT = 0.15  # newer lines rank a little higher, so an update beats what it replaced
 
 

@@ -50,6 +50,7 @@ class Telegram:
 
 @dataclass
 class Web:
+    enabled: bool = True  # the dashboard, started with the assistant
     host: str = "127.0.0.1"
     port: int = 8765
 
@@ -173,7 +174,8 @@ telegram:
   allowed_chats: []         # your own chat id, e.g. ["123456789"]
 
 web:
-  host: 127.0.0.1           # the dashboard; keep it on this computer
+  enabled: true             # the dashboard: chat, approvals, memory and jobs
+  host: 127.0.0.1           # keep it on this computer
   port: 8765
 """
 

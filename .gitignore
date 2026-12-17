@@ -10,3 +10,6 @@ __pycache__/
 *.db-*
 .DS_Store
 assistant.lock
+
+# your own settings (python -m core init writes it)
+assistant.yaml

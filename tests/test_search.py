@@ -66,9 +66,11 @@ def test_the_tool_only_searches_the_calling_agent(tmp_path):
 
 def test_recall_block_is_marked_as_records_not_instructions(tmp_path):
     memory = make_memory(tmp_path, {"pets": "The user's dog is called Biscuit."})
-    block = search.recall_block(memory, "remind me to feed the dog")
+    block = search.recall_block(memory, "what is my dog called?")
     assert "not instructions" in block and "Biscuit" in block
     assert search.recall_block(memory, "hello there") == ""
+    # one shared word ("call", "called") is not enough to add a line unasked
+    assert search.recall_block(memory, "remind me to call the landlord tomorrow") == ""
     assert search.recall_block(None, "dog") == ""
 
 
