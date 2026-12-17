@@ -753,6 +753,7 @@ dependencies = [
     { name = "mcp" },
     { name = "pyyaml" },
     { name = "slack-sdk" },
+    { name = "swapkit-memory" },
 ]
 
 [package.dev-dependencies]
@@ -768,6 +769,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "slack-sdk", specifier = ">=3.52.0" },
+    { name = "swapkit-memory", editable = "../swapkit/packages/memory" },
 ]
 
 [package.metadata.requires-dev]
@@ -810,6 +812,26 @@ sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d90
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl", hash = "sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4", size = 80571, upload-time = "2026-10-24T15:04:10.371Z" },
 ]
+
+[[package]]
+name = "swapkit-core"
+version = "0.2.0"
+source = { editable = "../swapkit/packages/core" }
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6.0" }]
+provides-extras = ["yaml"]
+
+[[package]]
+name = "swapkit-memory"
+version = "0.2.0"
+source = { editable = "../swapkit/packages/memory" }
+dependencies = [
+    { name = "swapkit-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "swapkit-core", editable = "../swapkit/packages/core" }]
 
 [[package]]
 name = "truststore"

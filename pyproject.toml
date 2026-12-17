@@ -10,6 +10,7 @@ dependencies = [
     "mcp>=2.3.0",
     "pyyaml>=6.0.4",
     "slack-sdk>=3.52.0",
+    "swapkit-memory",
 ]
 
 [tool.ruff]
@@ -24,6 +25,9 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.uv.sources]
+swapkit-memory = { path = "../swapkit/packages/memory", editable = true }
 
 [dependency-groups]
 dev = [
