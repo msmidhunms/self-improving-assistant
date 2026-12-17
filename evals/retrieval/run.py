@@ -22,7 +22,7 @@ KS = (1, 3, 5)
 REPORTS = Path(__file__).parents[1] / "reports"
 
 
-def run(days: int = 60, seeds: tuple[int, ...] = (7, 11, 23)) -> dict:
+def run(days: int = 60, seeds: tuple[int, ...] = (7, 8, 9)) -> dict:
     rows = []
     for seed in seeds:
         history = build_history(days, seed)
