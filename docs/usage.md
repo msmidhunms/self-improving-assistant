@@ -13,7 +13,8 @@ Settings live in `assistant.yaml` in the folder you run the assistant from. Ever
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `channel` | `console` | `console` or `telegram` |
+| `channel` | `console` | `console`, `telegram`, `slack` or `email` |
+| `channels` | none | several at once, e.g. `[telegram, slack, email]`; overrides `channel` |
 | `backend` | `echo` | `echo` (no model), `claude`, `openai` or `codex` |
 | `model` | the backend's | the model the backend uses |
 | `timezone` | this computer's | reminders, schedules and the daily jobs use it |
@@ -22,6 +23,8 @@ Settings live in `assistant.yaml` in the folder you run the assistant from. Ever
 | `review.hour`, `review.model` | `4`, `haiku` | the daily topic review; `-1` turns it off |
 | `digest.hour`, `digest.base_url` | `7`, the dashboard | the research digest; `-1` turns it off |
 | `telegram.token_env`, `telegram.allowed_chats` | `TELEGRAM_BOT_TOKEN`, none | which variable holds the token, and who is answered |
+| `slack.bot_token_env`, `slack.app_token_env`, `slack.allowed_users` | `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, none | see [Slack](#slack) |
+| `email.*` | none | see [Email](#email) |
 | `web.enabled`, `web.host`, `web.port` | `true`, `127.0.0.1`, `8765` | the [dashboard](#dashboard) |
 
 ## Models
@@ -40,6 +43,41 @@ Settings live in `assistant.yaml` in the folder you run the assistant from. Ever
 
 Only listed chats are answered. Only text messages are handled.
 
+## Slack
+
+The bot answers your direct messages, and `@assistant …` in a channel you add it to. It uses Socket Mode, so nothing on your computer has to be reachable from the internet. A free Slack workspace is enough.
+
+1. At [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App → From a manifest** and paste [`docs/slack-manifest.yaml`](slack-manifest.yaml). It asks only for direct messages, mentions and buttons.
+2. **Install to Workspace**, then copy the **Bot User OAuth Token** (`xoxb-…`). Under **Basic Information → App-Level Tokens**, create one with the `connections:write` scope (`xapp-…`).
+3. Store both in the vault: `uv run python -m web.keys --set SLACK_BOT_TOKEN` and `--set SLACK_APP_TOKEN`.
+4. Find your member id (your Slack profile → ⋯ → **Copy member ID**) and list it in `assistant.yaml` under `slack: allowed_users: ["U0123ABCD"]`.
+5. Add `slack` to `channels`, run `uv run python -m core doctor`, then start the assistant and message the app.
+
+Messages from anyone else are ignored. Allow and Deny appear as buttons. Reminders and the digest go to your direct-message chat with the bot.
+
+## Email
+
+Give the assistant a mailbox of its own, such as a new Gmail or Fastmail address, and write to it, or forward mail to it, from your own address. It checks for unread mail every minute and answers in the same thread.
+
+1. Create the mailbox and an **app password** for it (Gmail: turn on 2-step verification, then Google Account → Security → App passwords).
+2. Store it: `uv run python -m web.keys --set EMAIL_PASSWORD`.
+3. In `assistant.yaml`:
+
+   ```yaml
+   channels: [telegram, email]
+   email:
+     address: my.assistant@gmail.com
+     imap_host: imap.gmail.com
+     smtp_host: smtp.gmail.com      # port 465; set smtp_port: 587 for STARTTLS
+     allowed_senders: ["you@example.com"]
+   ```
+
+4. `uv run python -m core doctor` logs in to both servers and says what is wrong.
+
+- **Only you:** a sender's address is easy to fake, so a message is accepted only when your provider verified the sender's domain (DMARC passed, or DKIM passed for that domain), and only from `allowed_senders`. Anything else is left unread. If your provider adds no verdict, `require_authenticated: false` turns the check off, and then anyone who fakes your address can write to the assistant.
+- **What it reads:** the plain-text part of the mail, without quoted earlier mail or your signature. Attachments are ignored.
+- **Approvals:** a request arrives with "reply /approve 5" under it; reply with just that line.
+
 ## Keys and secrets
 
 Secret values live in one place: a file outside the repository, `~/.config/self-improving-assistant/vault.json`, in a folder only you can open (mode 0700) with the file readable only by you (0600). Set `ASSISTANT_VAULT` to move it.
@@ -53,7 +91,7 @@ Secret values live in one place: a file outside the repository, `~/.config/self-
 
 Ask in plain words: "remind me in 5 minutes", "every morning at 8 send me a quote", "what reminders do I have?", "cancel the morning one".
 
-- Timers fire only while the assistant is running on the channel that created them. A time missed while it was off fires once at the next start.
+- Timers fire only while the assistant is running on the channel that created them, and reply there. A time missed while it was off fires once at the next start.
 - Schedules use the `timezone` in `assistant.yaml` (the computer's if unset), also in the tool server, so "every weekday at 09:00" means 09:00 where you are. A schedule keeps its hour when the clocks change; a time the clocks skip fires an hour later, and a time that happens twice fires once.
 - Each chat can have 20 active timers. Every firing is a model call.
 - The `openai` backend needs a model that supports tool calling (for Ollama, one with the "tools" tag) and has been tested only against a fake server. The `echo` backend cannot set timers.

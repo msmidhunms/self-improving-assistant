@@ -9,6 +9,7 @@ dependencies = [
     "croniter>=7.0.0",
     "mcp>=2.3.0",
     "pyyaml>=6.0.4",
+    "slack-sdk>=3.52.0",
 ]
 
 [tool.ruff]

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 790" width="1280" height="790" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
   <title>Self-improving assistant architecture</title>
-  <desc>Messages from Telegram or the console go through the receiver into the events table, then the worker, router, agent session and LLM backend; replies go through the tool server, outbox and delivery back to the user. The worker writes the final reply to the outbox; tools add extra messages, notes and timers; approvals gate memory grants, profile facts and new agents; daily jobs tidy memory, offer agents and publish the digest.</desc>
+  <desc>You write from Telegram, Slack, email, the local dashboard or the terminal. Messages go through the receiver into the events table, then the worker, router, agent session and LLM backend; replies go through the tool server, outbox and delivery back to the user. The worker writes the final reply to the outbox; tools add extra messages, notes and timers; approvals gate memory grants, profile facts and new agents; daily jobs tidy memory, offer agents and publish the digest.</desc>
 
   <defs>
     <!-- 3D block: darker copies of the shape stacked down-right as the extruded side, plus a soft shadow -->
@@ -48,6 +48,9 @@
     .p2 { animation-delay: 1s; }
     .p3 { animation-delay: 2s; }
     .think { animation: think 6s ease-in-out infinite; }
+    .tile { fill: #0d1117; stroke: #30363d; stroke-width: 1; }
+    .ic { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .cl { fill: #8b949e; font-size: 9.5px; text-anchor: middle; }
     @keyframes flow { to { stroke-dashoffset: -14; } }
     @keyframes pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
     @keyframes think { 0%, 30%, 60%, 100% { stroke: #30363d; } 40%, 50% { stroke: #58a6ff; } }
@@ -62,8 +65,8 @@
   <text class="s" x="30" y="66" style="text-anchor:start">one process · every input is a row in SQLite · one path to test, replay and recover</text>
 
   <!-- links (drawn under the boxes) -->
-  <path id="inPath" class="flow in" d="M160,200 H1030"/>
-  <path id="outPath" class="flow out" d="M1030,222 H585 V345 H470 V425 H95 V235"/>
+  <path id="inPath" class="flow in" d="M164,200 H1030"/>
+  <path id="outPath" class="flow out" d="M1030,222 H585 V345 H470 V425 H94 V244"/>
   <path id="schedPath" class="flow side" d="M335,335 H425 V240"/>
   <path class="flow in" d="M1140,235 V290"/>
   <path class="flow side" d="M755,130 V165"/>
@@ -124,8 +127,35 @@
   <rect class="pill job pulse p3" x="912" y="80" width="68" height="32" rx="16"/><text class="s" x="946" y="100" style="fill:#e6edf3">spawned</text>
 
   <!-- main lane -->
-  <rect class="box" x="30" y="165" width="130" height="70" rx="12"/>
-  <text class="t" x="95" y="195">You</text><text class="s" x="95" y="215">Telegram · console</text>
+  <!-- you, and the channels you can write from -->
+  <rect class="box" x="24" y="84" width="140" height="160" rx="12"/>
+  <defs><clipPath id="avatar"><circle cx="94" cy="114" r="19"/></clipPath></defs>
+  <circle cx="94" cy="114" r="19" fill="#1b3a5c" stroke="#58a6ff" stroke-width="1.5"/>
+  <g clip-path="url(#avatar)" fill="#c9d1d9">
+    <circle cx="94" cy="108" r="7"/>
+    <ellipse cx="94" cy="130" rx="13" ry="9"/>
+  </g>
+  <text class="t" x="94" y="152">You</text>
+  <!-- Telegram: chat bubble -->
+  <rect class="tile" x="42" y="160" width="24" height="22" rx="6"/>
+  <path class="ic" stroke="#58a6ff" d="M48,166 h12 a2,2 0 0 1 2,2 v6 a2,2 0 0 1 -2,2 h-7 l-3,3 v-3 h-2 a2,2 0 0 1 -2,-2 v-6 a2,2 0 0 1 2,-2 z"/>
+  <text class="cl" x="54" y="194">Telegram</text>
+  <!-- Slack: channel hash -->
+  <rect class="tile" x="82" y="160" width="24" height="22" rx="6"/>
+  <path class="ic" stroke="#d2a8ff" d="M91,165 l-2,12 M98,165 l-2,12 M87,169 h13 M86,173.5 h13"/>
+  <text class="cl" x="94" y="194">Slack</text>
+  <!-- Email: envelope -->
+  <rect class="tile" x="122" y="160" width="24" height="22" rx="6"/>
+  <path class="ic" stroke="#d29922" d="M127,165.5 h14 v11 h-14 z M127,166 l7,5.5 l7,-5.5"/>
+  <text class="cl" x="134" y="194">Email</text>
+  <!-- Dashboard: browser window -->
+  <rect class="tile" x="50" y="202" width="24" height="22" rx="6"/>
+  <path class="ic" stroke="#3fb950" d="M55,207 h14 v12 h-14 z M55,210.5 h14"/>
+  <text class="cl" x="62" y="236">Dashboard</text>
+  <!-- Terminal: prompt -->
+  <rect class="tile" x="114" y="202" width="24" height="22" rx="6"/>
+  <path class="ic" stroke="#8b949e" d="M119,209 l4,3 l-4,3 M125,217 h6"/>
+  <text class="cl" x="126" y="236">Terminal</text>
 
   <rect class="box" x="200" y="165" width="130" height="70" rx="12"/>
   <text class="t" x="265" y="190">Receiver</text><text class="s" x="265" y="208">dedupes redelivery</text><text class="s" x="265" y="223">/research → agent</text>
@@ -146,7 +176,7 @@
   <text class="t" x="925" y="190">Session</text><text class="s" x="925" y="208">runs the LLM as</text><text class="s" x="925" y="223">the chosen agent</text>
 
   <rect class="box hot" x="1030" y="165" width="220" height="70" rx="12"/>
-  <text class="t" x="1140" y="190">LLM backend</text><text class="s" x="1140" y="208">Claude CLI · OpenAI-compatible</text><text class="s" x="1140" y="223">echo (tests)</text>
+  <text class="t" x="1140" y="190">LLM backend</text><text class="s" x="1140" y="208">Claude CLI · Codex CLI</text><text class="s" x="1140" y="223">OpenAI-compatible · echo (tests)</text>
 
   <!-- delivery thread -->
   <text class="h" x="180" y="282">DELIVERY THREAD</text>
@@ -186,7 +216,7 @@
   <rect class="grd" x="700" y="568" width="290" height="64" rx="10"/>
   <text class="t" x="845" y="594">Approvals</text><text class="s" x="845" y="613">you tap yes or no · timeout = deny</text>
   <rect class="box" x="1030" y="568" width="220" height="64" rx="12"/>
-  <text class="t" x="1140" y="594">Web pages</text><text class="s" x="1140" y="613">digest pages · private keys page</text>
+  <text class="t" x="1140" y="594">Dashboard + pages</text><text class="s" x="1140" y="613">chat · approvals · memory · jobs</text>
 
   <!-- daily jobs -->
   <text class="h" x="400" y="682">DAILY JOBS · SAME PROCESS · USE THE LLM</text>

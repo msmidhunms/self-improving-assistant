@@ -14,7 +14,7 @@ import yaml
 from core import clock
 
 FILE = "assistant.yaml"
-CHANNELS = ("console", "telegram")
+CHANNELS = ("console", "telegram", "slack", "email")
 BACKENDS = ("echo", "claude", "openai", "codex")
 
 
@@ -49,6 +49,28 @@ class Telegram:
 
 
 @dataclass
+class Slack:
+    bot_token_env: str = "SLACK_BOT_TOKEN"  # xoxb-…, the names of variables, never tokens
+    app_token_env: str = "SLACK_APP_TOKEN"  # xapp-…, for Socket Mode
+    allowed_users: list[str] = field(default_factory=list)  # Slack member ids, e.g. U0123ABCD
+
+
+@dataclass
+class Email:
+    address: str = ""  # the assistant's own mailbox
+    username: str = ""  # empty means the address
+    password_env: str = "EMAIL_PASSWORD"  # an app password, kept in the vault
+    imap_host: str = ""
+    imap_port: int = 993
+    smtp_host: str = ""
+    smtp_port: int = 465  # 465 for TLS, 587 for STARTTLS
+    folder: str = "INBOX"
+    allowed_senders: list[str] = field(default_factory=list)
+    require_authenticated: bool = True  # only mail your provider verified (DMARC or DKIM)
+    poll_seconds: int = 60
+
+
+@dataclass
 class Web:
     enabled: bool = True  # the dashboard, started with the assistant
     host: str = "127.0.0.1"
@@ -58,6 +80,7 @@ class Web:
 @dataclass
 class Config:
     channel: str = "console"
+    channels: list[str] = field(default_factory=list)  # several at once; overrides `channel`
     backend: str = "echo"
     model: str = ""  # the backend's model; empty means its default
     timezone: str = ""  # an IANA name such as Asia/Kolkata; empty means this computer's
@@ -66,6 +89,8 @@ class Config:
     review: Review = field(default_factory=Review)
     digest: Digest = field(default_factory=Digest)
     telegram: Telegram = field(default_factory=Telegram)
+    slack: Slack = field(default_factory=Slack)
+    email: Email = field(default_factory=Email)
     web: Web = field(default_factory=Web)
 
 
@@ -105,9 +130,17 @@ def _build(cls, data: Any, where: str):
     return cls(**values)
 
 
+def active_channels(cfg: Config) -> list[str]:
+    """The channels to run, in order, without repeats."""
+    return list(dict.fromkeys(cfg.channels or [cfg.channel]))
+
+
 def validate(cfg: Config) -> Config:
-    if cfg.channel not in CHANNELS:
-        raise ConfigError(f"channel should be one of {', '.join(CHANNELS)}")
+    for name in active_channels(cfg):
+        if name not in CHANNELS:
+            raise ConfigError(f"channel {name!r} should be one of {', '.join(CHANNELS)}")
+    if cfg.email.poll_seconds < 10:
+        raise ConfigError("email.poll_seconds should be 10 or more")
     if cfg.backend not in BACKENDS:
         raise ConfigError(f"backend should be one of {', '.join(BACKENDS)}")
     if cfg.timezone:
@@ -148,7 +181,8 @@ TEMPLATE = """\
 # do not change. Keys and tokens never go here: put them in the vault
 # (uv run python -m web.keys --set TELEGRAM_BOT_TOKEN) or the environment.
 
-channel: {channel}          # console or telegram
+channel: {channel}          # console, telegram, slack or email
+channels: {channels}                # or several at once, e.g. [telegram, slack, email]
 backend: {backend}          # echo (no model, for trying it out), claude, openai or codex
 model: ""                   # the backend's model; empty means its default
 timezone: {timezone}        # reminders and daily jobs use this zone
@@ -173,6 +207,19 @@ telegram:
   token_env: TELEGRAM_BOT_TOKEN
   allowed_chats: []         # your own chat id, e.g. ["123456789"]
 
+slack:                      # see docs/usage.md#slack
+  bot_token_env: SLACK_BOT_TOKEN
+  app_token_env: SLACK_APP_TOKEN
+  allowed_users: []         # your Slack member id, e.g. ["U0123ABCD"]
+
+email:                      # see docs/usage.md#email
+  address: ""               # the assistant's own mailbox, e.g. my.assistant@gmail.com
+  password_env: EMAIL_PASSWORD
+  imap_host: ""             # e.g. imap.gmail.com
+  smtp_host: ""             # e.g. smtp.gmail.com
+  allowed_senders: []       # your own address, e.g. ["you@example.com"]
+  require_authenticated: true
+
 web:
   enabled: true             # the dashboard: chat, approvals, memory and jobs
   host: 127.0.0.1           # keep it on this computer
@@ -181,6 +228,11 @@ web:
 
 
 def template(channel="console", backend="echo", timezone="") -> str:
+    """The commented file `init` writes. `channel` may be several, comma-separated."""
+    names = [name.strip() for name in channel.split(",") if name.strip()] or ["console"]
     return TEMPLATE.format(
-        channel=channel, backend=backend, timezone=f'"{timezone}"' if timezone else '""'
+        channel=names[0],
+        channels="[" + ", ".join(names) + "]" if len(names) > 1 else "[]",
+        backend=backend,
+        timezone=f'"{timezone}"' if timezone else '""',
     )
