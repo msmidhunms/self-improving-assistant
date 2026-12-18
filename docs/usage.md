@@ -191,12 +191,15 @@ If the model's ranking fails, the digest still goes out with the newest items an
 
 ## Dashboard
 
-While the assistant runs, `http://127.0.0.1:8765/` shows:
+While the assistant runs, `http://127.0.0.1:8765/` shows Orbit, the assistant's character, on a stage with a box to ask it something. Its reply appears in a speech bubble, and Orbit shows what the assistant is doing: listening while you type, thinking while your message waits, working while a tool runs, and a happy hop when the reply arrives. Click it to wave, double-click to dance.
 
-- **Chat:** talk to the assistant and its agents from the browser. It is a chat of its own, alongside Telegram or the terminal, and goes through the same inbox, so `/career …`, `/approve` and key scrubbing work the same.
+**Expand** (or Esc) opens the rest:
+
+- **Chats:** every conversation, newest first, and **New chat** to start a fresh one. Each chat is a chat of its own, alongside Telegram or the terminal, and goes through the same inbox, so `/career …`, `/approve` and key scrubbing work the same. Replies show formatting: lists, code, bold and links.
 - **Approvals:** every request waiting for you, from any chat, with Allow and Deny. An answer given here is also reported in the chat that asked.
 - **Memory:** each agent's notes, the shared profile and open grants. Search, edit, add or forget a note; "Where it came from" shows the messages that led the agent to write it. Edits follow the same rules as the agent's own (size limits, keys removed) and are logged as yours.
 - **Jobs:** every reminder and repeating job, in your time zone, with Cancel.
 - **Activity:** recent routing decisions with the reason and confidence, and recent tool calls.
+- **Settings:** Orbit's look: Sunny, Duo or Comet, picked by time of day (the default), by your computer's light or dark mode, or fixed. Kept in your browser.
 
 It is for you on your own computer. It answers only requests addressed to `127.0.0.1` or `localhost`, accepts changes only from its own page (JSON with the page's header, which another site cannot send without your browser asking first), and cannot be shown inside another site. It has no password, so do not set `web.host` to an address other people can reach. Turn it off with `web.enabled: false`, or move it with `web.port`.

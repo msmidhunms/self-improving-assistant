@@ -3,383 +3,138 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Assistant</title>
-<style>
-  :root {
-    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #e3e1d9;
-    --accent: #2f5d50; --accent-ink: #ffffff; --you: #e8efe9; --warn: #9a3b1d; --chip: #efede6;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #161715; --panel: #1f201e; --ink: #ecebe6; --muted: #9c9b94; --line: #33342f;
-      --accent: #7fb8a4; --accent-ink: #10211b; --you: #243029; --warn: #e48a6a; --chip: #2a2b27;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 24px; padding: 14px 24px;
-           border-bottom: 1px solid var(--line); background: var(--panel);
-           position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
-  header h1 { font-size: 16px; margin: 0; letter-spacing: .01em; }
-  nav { display: flex; gap: 4px; flex-wrap: wrap; }
-  nav button { background: none; border: 0; padding: 6px 12px; border-radius: 6px;
-               color: var(--muted); font: inherit; cursor: pointer; }
-  nav button[aria-selected="true"] { background: var(--chip); color: var(--ink); font-weight: 600; }
-  .badge { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px;
-           border-radius: 9px; background: var(--warn); color: #fff; font-size: 12px; }
-  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 80px; }
-  section[hidden] { display: none; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
-       margin: 0 0 12px; font-weight: 600; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-          padding: 14px 16px; margin-bottom: 10px; }
-  .muted { color: var(--muted); font-size: 13px; }
-  .empty { color: var(--muted); padding: 24px 0; text-align: center; }
-  button.primary, button.ghost, button.danger {
-    font: inherit; border-radius: 7px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--line); }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button.ghost { background: var(--panel); color: var(--ink); }
-  button.danger { background: none; color: var(--warn); border-color: transparent; }
-  button:disabled { opacity: .5; cursor: default; }
-  input, textarea { font: inherit; color: var(--ink); background: var(--panel);
-                    border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; width: 100%; }
-  textarea { font-family: var(--mono); font-size: 13px; min-height: 140px; resize: vertical; }
-  /* chat */
-  #log { display: flex; flex-direction: column; gap: 10px; min-height: 50vh; }
-  .msg { max-width: 78%; padding: 10px 14px; border-radius: 12px; background: var(--panel);
-         border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .msg.you { align-self: flex-end; background: var(--you); border-color: transparent; }
-  .msg .who { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
-  .msg .acts { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
-  #send { display: flex; gap: 8px; margin-top: 18px; position: sticky; bottom: 16px; }
-  #send input { padding: 12px 14px; }
-  .typing { color: var(--muted); font-size: 13px; }
-  /* memory */
-  .grid { display: grid; grid-template-columns: 220px 1fr; gap: 18px; }
-  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
-  .agents button { display: flex; justify-content: space-between; width: 100%; text-align: left;
-                   background: none; border: 0; padding: 8px 10px; border-radius: 7px;
-                   font: inherit; color: var(--ink); cursor: pointer; }
-  .agents button[aria-selected="true"] { background: var(--chip); font-weight: 600; }
-  .note-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-  .note-head strong { font-family: var(--mono); font-size: 14px; }
-  .note-body { font-family: var(--mono); font-size: 13px; white-space: pre-wrap; margin: 8px 0 0;
-               overflow-wrap: anywhere; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .hit { font-family: var(--mono); font-size: 13px; }
-  .origin { border-left: 2px solid var(--line); padding-left: 10px; margin-top: 10px; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-  td.mono { font-family: var(--mono); font-size: 13px; }
-  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-           background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 8px;
-           font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-  .toast.show { opacity: 1; }
-</style>
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/app.js"></script>
 </head>
-<body>
-<header>
-  <h1>Assistant</h1>
-  <nav role="tablist">
-    <button role="tab" data-tab="chat" aria-selected="true">Chat</button>
-    <button role="tab" data-tab="approvals">Approvals<span id="badge" class="badge" hidden></span></button>
-    <button role="tab" data-tab="memory">Memory</button>
-    <button role="tab" data-tab="jobs">Jobs</button>
-    <button role="tab" data-tab="activity">Activity</button>
-  </nav>
-</header>
-<main>
-  <section id="chat">
-    <div id="log"></div>
-    <div id="typing" class="typing" hidden>Working on it…</div>
-    <form id="send">
-      <input id="text" autocomplete="off" placeholder="Write a message, or start with /career, /research …" aria-label="Message">
-      <button class="primary" type="submit">Send</button>
-    </form>
-  </section>
-
-  <section id="approvals" hidden>
-    <h2>Waiting for you</h2>
-    <div id="approval-list"></div>
-    <p class="muted">An unanswered request is refused when it expires. Nothing is remembered as a standing yes.</p>
-  </section>
-
-  <section id="memory" hidden>
-    <div class="grid">
-      <div>
-        <h2>Agents</h2>
-        <div class="agents" id="agent-list"></div>
-        <h2 style="margin-top:22px">Known to every agent</h2>
-        <div id="profile" class="muted"></div>
-        <h2 style="margin-top:22px">Open grants</h2>
-        <div id="grants" class="muted"></div>
+<body data-skin="comet">
+<div class="app">
+  <main class="stage">
+    <header class="topbar">
+      <div class="who">
+        <span class="name">Orbit</span>
+        <span class="chat-title" id="chat-title">New chat</span>
       </div>
-      <div>
-        <div class="row" style="margin-bottom:14px">
-          <input id="search" placeholder="Search this agent's notes" aria-label="Search notes" style="flex:1">
-          <button class="ghost" id="new-note">New note</button>
-        </div>
-        <div id="hits"></div>
-        <div id="notes"></div>
+      <div class="actions">
+        <button class="glass" id="new-chat" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>New chat</span>
+        </button>
+        <button class="glass round" id="bell" type="button" aria-label="Approvals" title="Approvals">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/></svg>
+          <span id="badge" class="badge" hidden></span>
+        </button>
+        <button class="glass" id="expand" type="button" aria-expanded="false" aria-controls="drawer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span>Expand</span>
+        </button>
       </div>
+    </header>
+
+    <div class="scene">
+      <div class="bubble" id="bubble" role="status" aria-live="polite" hidden>
+        <div class="bubble-text" id="bubble-text"></div>
+        <div class="bubble-acts" id="bubble-acts"></div>
+      </div>
+      <button class="character" id="character" type="button"
+              aria-label="Orbit. Click to wave, double-click to dance."></button>
+      <div class="platform" aria-hidden="true"></div>
     </div>
-  </section>
 
-  <section id="jobs" hidden>
-    <h2>Reminders and repeating jobs</h2>
-    <div class="card" style="padding:0"><table>
-      <thead><tr><th>Next</th><th>Repeats</th><th>What</th><th>Agent</th><th>Chat</th><th></th></tr></thead>
-      <tbody id="job-rows"></tbody>
-    </table></div>
-  </section>
+    <form class="composer" id="composer">
+      <textarea id="text" rows="1" maxlength="8000" placeholder="Ask Orbit anything…"
+                aria-label="Message" autocomplete="off"></textarea>
+      <button class="send" type="submit" aria-label="Send">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+      </button>
+    </form>
+    <p class="hint">Enter sends · Shift+Enter for a new line · Esc for chats and more · /career, /research … pick an agent</p>
+  </main>
 
-  <section id="activity" hidden>
-    <h2>Routing</h2>
-    <div class="card" style="padding:0"><table>
-      <thead><tr><th>When</th><th>Message</th><th>Went to</th><th>Why</th></tr></thead>
-      <tbody id="route-rows"></tbody>
-    </table></div>
-    <h2 style="margin-top:24px">Tool calls</h2>
-    <div class="card" style="padding:0"><table>
-      <thead><tr><th>When</th><th>Agent</th><th>Tool</th><th>Outcome</th></tr></thead>
-      <tbody id="tool-rows"></tbody>
-    </table></div>
-  </section>
-</main>
+  <aside class="drawer" id="drawer" aria-label="Chats and more" hidden>
+    <header class="drawer-head">
+      <nav role="tablist" aria-label="Sections">
+        <button role="tab" data-tab="chats" aria-controls="tab-chats" aria-selected="true">Chats</button>
+        <button role="tab" data-tab="approvals" aria-controls="tab-approvals">Approvals</button>
+        <button role="tab" data-tab="memory" aria-controls="tab-memory">Memory</button>
+        <button role="tab" data-tab="jobs" aria-controls="tab-jobs">Jobs</button>
+        <button role="tab" data-tab="activity" aria-controls="tab-activity">Activity</button>
+        <button role="tab" data-tab="settings" aria-controls="tab-settings">Settings</button>
+      </nav>
+      <button class="plain round" id="close" type="button" aria-label="Close" title="Close (Esc)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+
+    <section class="panel chats" id="tab-chats" role="tabpanel">
+      <div class="chats-bar">
+        <button class="ghost" id="all-chats" type="button" aria-expanded="false" aria-controls="chat-list">All chats</button>
+        <strong class="drawer-title" id="drawer-title"></strong>
+        <button class="primary" id="new-chat-2" type="button">New chat</button>
+      </div>
+      <div class="chat-list" id="chat-list" hidden></div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <form class="composer in-drawer" id="composer-2">
+        <textarea id="text-2" rows="1" maxlength="8000" placeholder="Write a message…"
+                  aria-label="Message" autocomplete="off"></textarea>
+        <button class="send" type="submit" aria-label="Send">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <section class="panel" id="tab-approvals" role="tabpanel" hidden>
+      <h2>Waiting for you</h2>
+      <div id="approval-list"></div>
+      <p class="muted">An unanswered request is refused when it expires. Nothing is remembered as a standing yes.</p>
+    </section>
+
+    <section class="panel" id="tab-memory" role="tabpanel" hidden>
+      <h2>Agents</h2>
+      <div class="agents" id="agent-list"></div>
+      <div class="row mt">
+        <input class="grow" id="search" placeholder="Search this agent's notes" aria-label="Search notes">
+        <button class="ghost" id="new-note" type="button">New note</button>
+      </div>
+      <div id="hits"></div>
+      <div id="notes"></div>
+      <h2 class="mt-lg">Known to every agent</h2>
+      <ul class="facts" id="profile"></ul>
+      <h2 class="mt-lg">Open grants</h2>
+      <ul class="facts" id="grants"></ul>
+    </section>
+
+    <section class="panel" id="tab-jobs" role="tabpanel" hidden>
+      <h2>Reminders and repeating jobs</h2>
+      <div class="card flush"><table>
+        <thead><tr><th>Next</th><th>Repeats</th><th>What</th><th>Agent</th><th>Chat</th><th></th></tr></thead>
+        <tbody id="job-rows"></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel" id="tab-activity" role="tabpanel" hidden>
+      <h2>Routing</h2>
+      <div class="card flush"><table>
+        <thead><tr><th>When</th><th>Message</th><th>Went to</th><th>Why</th></tr></thead>
+        <tbody id="route-rows"></tbody>
+      </table></div>
+      <h2 class="mt-lg">Tool calls</h2>
+      <div class="card flush"><table>
+        <thead><tr><th>When</th><th>Agent</th><th>Tool</th><th>Outcome</th></tr></thead>
+        <tbody id="tool-rows"></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel" id="tab-settings" role="tabpanel" hidden>
+      <h2>Companion</h2>
+      <div class="card"><strong>Orbit</strong> <span class="muted">· Nova and Juno are on the way.</span></div>
+      <h2 class="mt-lg">Orbit's look</h2>
+      <div class="card options" id="skin-options" role="radiogroup" aria-label="Orbit's look"></div>
+      <p class="muted">Settings are kept in this browser.</p>
+    </section>
+  </aside>
+</div>
 <div class="toast" id="toast" role="status"></div>
-
-<script>
-"use strict";
-// Every value from the server is put on the page as text, never as HTML.
-const $ = (id) => document.getElementById(id);
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (key === "class") node.className = value;
-    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-    else node.setAttribute(key, value);
-  }
-  for (const child of children) {
-    if (child == null) continue;
-    node.append(child instanceof Node ? child : String(child));
-  }
-  return node;
-}
-function toast(text) {
-  const box = $("toast");
-  box.textContent = text;
-  box.classList.add("show");
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => box.classList.remove("show"), 2600);
-}
-async function api(path, method = "GET", body) {
-  const options = { method, headers: {} };
-  if (method !== "GET") {
-    options.headers["Content-Type"] = "application/json";
-    options.headers["X-Assistant"] = "1";
-    options.body = JSON.stringify(body || {});
-  }
-  const response = await fetch(path, options);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || response.statusText);
-  return data;
-}
-
-// ---- tabs
-let current = "chat";
-function show(tab) {
-  current = tab;
-  for (const button of document.querySelectorAll("nav button")) {
-    button.setAttribute("aria-selected", String(button.dataset.tab === tab));
-  }
-  for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== tab;
-  ({ chat: loadChat, approvals: loadApprovals, memory: loadMemory, jobs: loadJobs, activity: loadActivity })[tab]();
-}
-document.querySelector("nav").addEventListener("click", (e) => {
-  const button = e.target.closest("button");
-  if (button) show(button.dataset.tab);
-});
-
-// ---- chat
-let seen = 0;
-async function loadChat() {
-  const rows = await api(`/api/chat?after=${seen}`);
-  const log = $("log");
-  if (!seen && !rows.length) log.replaceChildren(el("div", { class: "empty" }, "Say hello. Replies from every agent show up here."));
-  if (rows.length && !seen) log.replaceChildren();
-  for (const row of rows) {
-    const acts = (row.buttons || []).map(([label, data]) => {
-      const [verb, id] = String(data).split(":");
-      if (!["approve", "deny"].includes(verb)) return null;
-      return el("button", { class: verb === "approve" ? "primary" : "ghost", onclick: () => answer(Number(id), verb === "approve") }, label);
-    }).filter(Boolean);
-    log.append(el("div", { class: "msg" + (row.from === "you" ? " you" : "") },
-      el("div", { class: "who" }, `${row.from === "you" ? "You" : row.from} · ${row.at || ""}`),
-      row.text,
-      acts.length ? el("div", { class: "acts" }, ...acts) : null));
-    seen = Math.max(seen, row.seq);
-  }
-  const waiting = [...log.querySelectorAll(".msg")].pop();
-  $("typing").hidden = !(waiting && waiting.classList.contains("you"));
-  if (rows.length) window.scrollTo(0, document.body.scrollHeight);
-}
-$("send").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const text = $("text").value.trim();
-  if (!text) return;
-  $("text").value = "";
-  try { await api("/api/chat", "POST", { text }); await loadChat(); }
-  catch (error) { toast(error.message); $("text").value = text; }
-});
-
-// ---- approvals
-async function answer(id, allow) {
-  try {
-    const result = await api(`/api/approvals/${id}`, "POST", { allow });
-    toast(result.reply);
-    loadApprovals();
-  } catch (error) { toast(error.message); }
-}
-async function loadApprovals() {
-  const rows = await api("/api/approvals");
-  $("badge").hidden = !rows.length;
-  $("badge").textContent = rows.length;
-  if (current !== "approvals") return;
-  const list = $("approval-list");
-  if (!rows.length) return list.replaceChildren(el("div", { class: "empty" }, "Nothing is waiting for you."));
-  list.replaceChildren(...rows.map((row) => el("div", { class: "card" },
-    el("div", {}, row.what),
-    el("div", { class: "muted" }, `Asked on ${row.asked_in} at ${row.asked_at} · expires ${row.expires_at}`),
-    el("div", { class: "row", style: "margin-top:10px" },
-      el("button", { class: "primary", onclick: () => answer(row.id, true) }, "Allow"),
-      el("button", { class: "ghost", onclick: () => answer(row.id, false) }, "Deny")))));
-}
-
-// ---- memory
-let agent = "assistant";
-async function loadMemory() {
-  const data = await api("/api/memory");
-  $("agent-list").replaceChildren(...data.agents.map((a) => el("button", {
-    "aria-selected": String(a.name === agent), title: a.role,
-    onclick: () => { agent = a.name; $("search").value = ""; loadMemory(); },
-  }, el("span", {}, a.name), el("span", { class: "muted" }, a.notes))));
-  $("profile").replaceChildren(...(data.profile.length ? data.profile.map((f) => el("div", {}, "• " + f)) : ["Nothing yet."]));
-  $("grants").replaceChildren(...(data.grants.length
-    ? data.grants.map((g) => el("div", {}, `${g.grantee} may read ${g.owner}/${g.note} until ${g.expires_at}`))
-    : ["None."]));
-  await loadNotes();
-}
-async function loadNotes() {
-  const notes = await api(`/api/memory/${agent}`);
-  $("hits").replaceChildren();
-  const box = $("notes");
-  if (!notes.length) return box.replaceChildren(el("div", { class: "empty" }, `${agent} has no notes yet.`));
-  box.replaceChildren(...notes.map(noteCard));
-}
-function noteCard(note) {
-  const body = el("div", { class: "note-body" }, note.content);
-  const origin = el("div");
-  const card = el("div", { class: "card", id: `note-${note.name}` },
-    el("div", { class: "note-head" },
-      el("strong", {}, note.name),
-      el("span", { class: "muted" }, note.modified)),
-    el("div", { class: "muted" }, note.summary),
-    body,
-    el("div", { class: "row", style: "margin-top:10px" },
-      el("button", { class: "ghost", onclick: () => edit(card, note) }, "Edit"),
-      el("button", { class: "ghost", onclick: () => showOrigin(note.name, origin) }, "Where it came from"),
-      el("button", { class: "danger", onclick: () => forget(note.name) }, "Forget")),
-    origin);
-  return card;
-}
-function edit(card, note) {
-  const name = el("input", { value: note.name, "aria-label": "Note name" });
-  if (note.name) name.disabled = true;
-  const summary = el("input", { value: note.summary || "", placeholder: "One-line summary", "aria-label": "Summary" });
-  const content = el("textarea", { "aria-label": "Content" });
-  content.value = note.content || "";
-  const save = async () => {
-    try {
-      await api(`/api/memory/${agent}/notes/${encodeURIComponent(name.value.trim())}`, "PUT",
-        { content: content.value, summary: summary.value });
-      toast("Saved");
-      loadMemory();
-    } catch (error) { toast(error.message); }
-  };
-  card.replaceChildren(el("div", { class: "row", style: "flex-direction:column;align-items:stretch" },
-    name, summary, content,
-    el("div", { class: "row" },
-      el("button", { class: "primary", onclick: save }, "Save"),
-      el("button", { class: "ghost", onclick: loadNotes }, "Cancel"))));
-}
-$("new-note").addEventListener("click", () => {
-  const card = el("div", { class: "card" });
-  $("notes").prepend(card);
-  edit(card, { name: "", summary: "", content: "" });
-});
-async function forget(name) {
-  if (!window.confirm(`Forget ${agent}'s note "${name}"? A backup is not kept.`)) return;
-  try { await api(`/api/memory/${agent}/notes/${name}`, "DELETE"); toast("Forgotten"); loadMemory(); }
-  catch (error) { toast(error.message); }
-}
-async function showOrigin(name, box) {
-  const rows = await api(`/api/memory/${agent}/notes/${name}`);
-  box.replaceChildren(el("div", { class: "origin" }, ...(rows.length ? rows.map((r) =>
-    el("div", { style: "margin-bottom:6px" },
-      el("div", { class: "muted" }, `${r.at} · ${r.tool} · ${r.outcome}`),
-      r.message ? el("div", {}, (r.source === "scheduler" ? "From a timer: " : "From your message: ") + r.message) : null))
-    : [el("div", { class: "muted" }, "No record of who wrote it (written before the audit log, or by hand).")])));
-}
-let searchTimer;
-$("search").addEventListener("input", () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(async () => {
-    const query = $("search").value.trim();
-    if (!query) return loadNotes();
-    const hits = await api(`/api/memory/${agent}?q=${encodeURIComponent(query)}`);
-    $("notes").replaceChildren();
-    $("hits").replaceChildren(...(hits.length ? hits.map((h) => el("div", { class: "card hit" },
-      el("div", { class: "muted" }, `${h.note} · ${h.score}`), h.text))
-      : [el("div", { class: "empty" }, "No matching lines.")]));
-  }, 250);
-});
-
-// ---- jobs
-async function loadJobs() {
-  const rows = await api("/api/jobs");
-  const body = $("job-rows");
-  if (!rows.length) return body.replaceChildren(el("tr", {}, el("td", { colspan: "6", class: "empty" }, "No reminders or jobs. Ask for one in the chat.")));
-  body.replaceChildren(...rows.map((j) => el("tr", {},
-    el("td", {}, j.next), el("td", { class: "mono" }, j.repeats || "once"), el("td", {}, j.text),
-    el("td", {}, j.agent), el("td", {}, j.chat),
-    el("td", {}, el("button", { class: "danger", onclick: async () => {
-      try { await api(`/api/jobs/${j.id}`, "DELETE"); toast("Cancelled"); loadJobs(); }
-      catch (error) { toast(error.message); }
-    } }, "Cancel")))));
-}
-
-// ---- activity
-async function loadActivity() {
-  const data = await api("/api/activity");
-  $("route-rows").replaceChildren(...(data.routes.length ? data.routes.map((r) => el("tr", {},
-    el("td", {}, r.at), el("td", {}, r.message), el("td", {}, r.agents.join(", ")),
-    el("td", { class: "muted" }, `${r.decision}, ${Math.round(r.confidence * 100)}%: ${r.reason}`)))
-    : [el("tr", {}, el("td", { colspan: "4", class: "empty" }, "Nothing routed yet."))]));
-  $("tool-rows").replaceChildren(...(data.tools.length ? data.tools.map((t) => el("tr", {},
-    el("td", {}, t.at), el("td", {}, t.agent), el("td", { class: "mono" }, t.tool), el("td", { class: "muted" }, t.outcome)))
-    : [el("tr", {}, el("td", { colspan: "4", class: "empty" }, "No tool calls yet."))]));
-}
-
-// ---- keep it current
-show("chat");
-setInterval(() => {
-  if (document.hidden) return;
-  if (current === "chat") loadChat().catch(() => {});
-  loadApprovals().catch(() => {});
-}, 2000);
-</script>
 </body>
 </html>

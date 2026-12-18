@@ -2,8 +2,12 @@
 
 import http.client
 import json
+import re
+import shutil
+import subprocess
 import threading
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -314,3 +318,60 @@ def test_activity_lists_routing_and_tool_calls(site):
     _, activity, _ = site("GET", "/api/activity")
     assert activity["routes"][0]["agents"] == ["research"]
     assert activity["tools"][0]["tool"] == "send_message"
+
+
+# ---- the page's own files
+
+STATIC = Path(dashboard.__file__).parent / "static"
+
+
+def test_the_page_runs_no_inline_code(site):
+    _, page, headers = site("GET", "/")
+    policy = headers["Content-Security-Policy"]
+    assert "unsafe-inline" not in policy and "unsafe-eval" not in policy
+    assert '<script type="module" src="/static/app.js">' in page
+    assert "<style" not in page and " style=" not in page and " on" + "click=" not in page
+
+
+def test_the_page_scripts_and_styles_are_served(site):
+    status, body, headers = site("GET", "/static/app.js")
+    assert status == 200 and headers["Content-Type"].startswith("text/javascript")
+    assert "unsafe-inline" not in headers["Content-Security-Policy"]
+    assert headers["Cache-Control"] == "no-store"
+    assert site("GET", "/static/app.css")[2]["Content-Type"].startswith("text/css")
+    _, _, vendor = site("GET", "/static/vendor/three/three.module.js")
+    assert vendor["Cache-Control"] == dashboard.VENDOR_CACHE
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/static/../dashboard.py",
+        "/static/%2e%2e/dashboard.py",
+        "/static/vendor/three/README.md",  # only scripts and styles
+        "/static/vendor/three/LICENSE",
+        "/static/missing.js",
+        "/static/",
+    ],
+)
+def test_nothing_else_is_served_from_the_static_folder(site, path):
+    assert site("GET", path)[0] == 404
+
+
+def test_digest_pages_keep_their_own_styles(site):
+    _, _, headers = site("GET", "/pages/digest-2026-12-17.html")
+    assert headers["Content-Security-Policy"] == dashboard.DIGEST_POLICY
+    assert list(headers).count("Content-Security-Policy") == 1
+
+
+def test_every_module_the_page_imports_exists():
+    for script in STATIC.glob("*.js"):
+        for name in re.findall(r'from "\./([^"]+)"', script.read_text()):
+            assert (STATIC / name).is_file(), f"{script.name} imports {name}"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js to run the page's logic")
+def test_the_page_logic_checks_pass():
+    check = Path(__file__).parent / "js" / "check_static.mjs"
+    result = subprocess.run(["node", str(check)], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr

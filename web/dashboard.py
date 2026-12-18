@@ -34,19 +34,27 @@ CHAT_ID = re.compile(r"dashboard|web-[1-9][0-9]{0,8}")
 TITLE_CHARS = 60
 PAGE = Path(__file__).parent / "dashboard.html"
 PAGES = Path(__file__).parent / "pages"  # the research digest pages
+STATIC = Path(__file__).parent / "static"  # the page's own scripts, styles and three.js
+STATIC_KINDS = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
 HEADER = "X-Assistant"  # the page sends it on every change
 MAX_BODY = 64 * 1024
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Content-Security-Policy": (
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';"
-        " frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none';"
+        " object-src 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
 }
+# the digest pages carry their own styles and scripts
+DIGEST_POLICY = (
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';"
+    " frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+)
+VENDOR_CACHE = "max-age=604800"  # three.js changes only when it is replaced by hand
 NOTE_ROUTE = re.compile(r"/api/memory/([a-z0-9][a-z0-9-]{0,63})/notes/([a-z0-9][a-z0-9-]{0,63})")
 AGENT_ROUTE = re.compile(r"/api/memory/([a-z0-9][a-z0-9-]{0,63})")
 
@@ -418,11 +426,13 @@ def make_handler(dashboard: Dashboard, host: str, port: int):
         def log_message(self, format, *args):  # noqa: A002 - the base class's name
             log.debug("dashboard: " + format, *args)
 
-        def _send(self, status: HTTPStatus, body: bytes, kind: str) -> None:
+        def _send(self, status: HTTPStatus, body: bytes, kind: str, **replace: str) -> None:
+            """Send a response; `replace` swaps a security header, such as the page policy."""
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
-            for name, value in SECURITY_HEADERS.items():
+            replace = {name.replace("_", "-"): value for name, value in replace.items()}
+            for name, value in (SECURITY_HEADERS | replace).items():
                 self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
@@ -475,6 +485,8 @@ def make_handler(dashboard: Dashboard, host: str, port: int):
             if method == "GET" and path == "/":
                 self._send(HTTPStatus.OK, PAGE.read_bytes(), "text/html; charset=utf-8")
                 return None
+            if method == "GET" and path.startswith("/static/"):
+                return self._static(path.removeprefix("/static/"))
             if method == "GET" and path.startswith("/pages/"):
                 return self._page(path.removeprefix("/pages/"))
             if method == "GET" and re.fullmatch(r"/digest-[0-9-]+\.html", path):
@@ -534,7 +546,18 @@ def make_handler(dashboard: Dashboard, host: str, port: int):
             if PAGES.resolve() not in target.parents or not target.is_file():
                 raise Refused(HTTPStatus.NOT_FOUND, "not found")
             kind = "text/html; charset=utf-8" if target.suffix == ".html" else "text/plain"
-            self._send(HTTPStatus.OK, target.read_bytes(), kind)
+            self._send(
+                HTTPStatus.OK, target.read_bytes(), kind, Content_Security_Policy=DIGEST_POLICY
+            )
+            return None
+
+        def _static(self, name: str):
+            target = (STATIC / name).resolve()
+            kind = STATIC_KINDS.get(target.suffix)
+            if not kind or STATIC.resolve() not in target.parents or not target.is_file():
+                raise Refused(HTTPStatus.NOT_FOUND, "not found")
+            cache = {"Cache_Control": VENDOR_CACHE} if name.startswith("vendor/") else {}
+            self._send(HTTPStatus.OK, target.read_bytes(), kind, **cache)
             return None
 
         def do_GET(self):  # noqa: N802 - the base class's name
