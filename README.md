@@ -57,7 +57,6 @@ More detail and known gaps: [docs/architecture.md](docs/architecture.md).
 | `web/` | the dashboard, the digest pages and the private page for keys | working |
 | `orchestrator/` | the router, the approval flow, the spawner, the daily topic review and the memory broker | working |
 | `evals/` | the memory benchmark and the retrieval, routing, topic review, seeding and red-team evals | working |
-| `docker/` | container setup | planned (phase 5) |
 
 ## Quickstart
 

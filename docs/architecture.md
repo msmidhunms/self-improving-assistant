@@ -26,7 +26,7 @@ One process runs, for each channel, a receiver thread and a delivery thread (due
 | Spawner | `orchestrator/spawner.py` | create an approved agent from the template, with a seed note |
 | Vault | `core/vault.py`, `web/keys.py` | keep keys in one private file, hand them to code as environment variables, strip them from model-facing processes, and scrub text wherever it is saved or shown |
 | Memory broker | `orchestrator/broker.py`, `core/profile.py` | the four memory tiers: grants with expiry, the shared pool and the global profile, with an access log |
-| Agents | `agents/` | one workspace each: instructions, memory, skills |
+| Agents | `agents/` | one folder each: `agent.json` and instructions; spawned agents in `spawned/` |
 | Tool server | `tools/` | `send_message`, timers, approvals |
 | Settings | `core/config.py`, `core/doctor.py`, `core/clock.py` | `assistant.yaml` with flags on top, `init` and `doctor`, and the user's time zone (passed to the tool server in the environment) |
 | Memory | `core/memory_setup.py` | opens each agent's store with [swapkit-memory](https://github.com/msmidhunms/swapkit/tree/main/packages/memory), in the backend the settings pick, and keeps vault keys out of notes |
