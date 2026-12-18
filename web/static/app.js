@@ -10,7 +10,7 @@ const store = {
   get: (key, fallback) => localStorage.getItem(`assistant.${key}`) ?? fallback,
   set: (key, value) => localStorage.setItem(`assistant.${key}`, value),
 };
-const character = createFlatCharacter($("character"));
+let character = createFlatCharacter($("character"));
 
 let chat = store.get("chat", "dashboard");
 let seen = 0; // the last message shown, by its place in the chat
@@ -285,7 +285,8 @@ document.querySelector("#drawer [role=tablist]").addEventListener("keydown", (ev
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
-  const editing = event.target.matches("input, textarea") && !event.target.matches("#text, #text-2");
+  const typingInto = "input:not([type=radio]):not([type=checkbox]), textarea";
+  const editing = event.target.matches(typingInto) && !event.target.matches("#text, #text-2");
   if (!editing) drawerOpen() ? closeDrawer() : openDrawer();
 });
 
@@ -342,6 +343,16 @@ async function tick() {
 }
 
 applySkin();
+// the 3D Orbit takes over once three.js has loaded; without WebGL the flat one stays
+import("./stage.js")
+  .then(({ createOrbit }) => {
+    const orbit = createOrbit($("character"));
+    character = orbit;
+    applySkin();
+    refreshMood();
+    document.body.classList.add("three");
+  })
+  .catch((error) => console.info("Orbit stays flat:", error.message));
 dark.addEventListener("change", applySkin);
 setInterval(applySkin, 60_000);
 greet();

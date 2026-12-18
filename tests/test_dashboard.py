@@ -366,7 +366,7 @@ def test_digest_pages_keep_their_own_styles(site):
 
 def test_every_module_the_page_imports_exists():
     for script in STATIC.glob("*.js"):
-        for name in re.findall(r'from "\./([^"]+)"', script.read_text()):
+        for name in re.findall(r'(?:from |import\()"\./([^"]+)"', script.read_text()):
             assert (STATIC / name).is_file(), f"{script.name} imports {name}"
 
 

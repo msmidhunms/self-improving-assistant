@@ -191,7 +191,7 @@ If the model's ranking fails, the digest still goes out with the newest items an
 
 ## Dashboard
 
-While the assistant runs, `http://127.0.0.1:8765/` shows Orbit, the assistant's character, on a stage with a box to ask it something. Its reply appears in a speech bubble, and Orbit shows what the assistant is doing: listening while you type, thinking while your message waits, working while a tool runs, and a happy hop when the reply arrives. Click it to wave, double-click to dance.
+While the assistant runs, `http://127.0.0.1:8765/` shows Orbit, the assistant's character, on a stage with a box to ask it something. Its reply appears in a speech bubble, and Orbit shows what the assistant is doing: listening while you type, thinking while your message waits, working while a tool runs, and a happy hop when the reply arrives. Click it to wave, double-click to dance. Orbit is drawn in 3D with three.js, which is kept in the repository so the page works offline; on a computer without WebGL a flat Orbit shows instead.
 
 **Expand** (or Esc) opens the rest:
 
