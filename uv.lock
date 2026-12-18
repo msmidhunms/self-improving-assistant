@@ -771,8 +771,8 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "slack-sdk", specifier = ">=3.52.0" },
-    { name = "swapkit-chat", editable = "../swapkit/packages/chat" },
-    { name = "swapkit-memory", editable = "../swapkit/packages/memory" },
+    { name = "swapkit-chat", git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fchat&tag=v0.2.0" },
+    { name = "swapkit-memory", git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fmemory&tag=v0.2.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -780,7 +780,7 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.6" },
-    { name = "swapkit-eval", editable = "../swapkit/packages/eval" },
+    { name = "swapkit-eval", git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Feval&tag=v0.2.0" },
 ]
 
 [[package]]
@@ -820,51 +820,31 @@ wheels = [
 [[package]]
 name = "swapkit-chat"
 version = "0.2.0"
-source = { editable = "../swapkit/packages/chat" }
+source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fchat&tag=v0.2.0#7da54df63b9c3ccc0c2745d2353f05da465ae9cd" }
 dependencies = [
     { name = "swapkit-core" },
 ]
-
-[package.metadata]
-requires-dist = [{ name = "swapkit-core", editable = "../swapkit/packages/core" }]
 
 [[package]]
 name = "swapkit-core"
 version = "0.2.0"
-source = { editable = "../swapkit/packages/core" }
-
-[package.metadata]
-requires-dist = [{ name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6.0" }]
-provides-extras = ["yaml"]
+source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fcore&tag=v0.2.0#7da54df63b9c3ccc0c2745d2353f05da465ae9cd" }
 
 [[package]]
 name = "swapkit-eval"
 version = "0.2.0"
-source = { editable = "../swapkit/packages/eval" }
+source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Feval&tag=v0.2.0#7da54df63b9c3ccc0c2745d2353f05da465ae9cd" }
 dependencies = [
     { name = "swapkit-core" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "anthropic", marker = "extra == 'ragas'", specifier = ">=0.40" },
-    { name = "instructor", marker = "extra == 'ragas'", specifier = ">=1.0" },
-    { name = "openai", marker = "extra == 'ragas'", specifier = ">=1.40" },
-    { name = "ragas", marker = "extra == 'ragas'", specifier = ">=0.4.4,<0.5" },
-    { name = "swapkit-core", editable = "../swapkit/packages/core" },
-]
-provides-extras = ["ragas"]
 
 [[package]]
 name = "swapkit-memory"
 version = "0.2.0"
-source = { editable = "../swapkit/packages/memory" }
+source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fmemory&tag=v0.2.0#7da54df63b9c3ccc0c2745d2353f05da465ae9cd" }
 dependencies = [
     { name = "swapkit-core" },
 ]
-
-[package.metadata]
-requires-dist = [{ name = "swapkit-core", editable = "../swapkit/packages/core" }]
 
 [[package]]
 name = "truststore"
