@@ -29,7 +29,9 @@ from orchestrator import approvals, broker
 log = logging.getLogger(__name__)
 
 CHANNEL = "web"
-CHAT = "dashboard"
+CHAT = "dashboard"  # the first chat, from before there were several
+CHAT_ID = re.compile(r"dashboard|web-[1-9][0-9]{0,8}")
+TITLE_CHARS = 60
 PAGE = Path(__file__).parent / "dashboard.html"
 PAGES = Path(__file__).parent / "pages"  # the research digest pages
 HEADER = "X-Assistant"  # the page sends it on every change
@@ -63,6 +65,22 @@ def _time(value: str | None) -> str | None:
     return moment.astimezone(clock.zone()).strftime("%Y-%m-%d %H:%M")
 
 
+def _title(first: str | None) -> str:
+    """A chat's name: its first message on one line, cut short."""
+    text = " ".join((first or "").split())
+    if not text:
+        return "New chat"
+    return text if len(text) <= TITLE_CHARS else text[: TITLE_CHARS - 1].rstrip() + "…"
+
+
+def _chat_id(value: object) -> str:
+    """The chat a request names, or the first one when it names none."""
+    chat = str(value or CHAT)
+    if not CHAT_ID.fullmatch(chat):
+        raise Refused(HTTPStatus.BAD_REQUEST, "an unknown chat")
+    return chat
+
+
 class Dashboard:
     """What the pages show and change. Each call opens its own connection."""
 
@@ -75,23 +93,87 @@ class Dashboard:
 
     # ---- chat
 
-    def chat(self, after: int = 0) -> list[dict]:
-        """The dashboard conversation: what was said and what came back, oldest first."""
+    # ---- chats
+
+    def chats(self) -> list[dict]:
+        """Every conversation on the page, most recent first, titled by its first message."""
+        rows = (
+            self.conn()
+            .execute(
+                "SELECT chat_id, MIN(at) AS started, MAX(at) AS last,"
+                " (SELECT text FROM events f WHERE f.channel = ? AND f.chat_id = c.chat_id"
+                "  AND f.source = 'user' ORDER BY f.id LIMIT 1) AS first"
+                " FROM (SELECT chat_id, created_at AS at FROM events"
+                "  WHERE channel = ? AND source = 'user'"
+                "  UNION ALL SELECT chat_id, created_at FROM outbox WHERE channel = ?) c"
+                " GROUP BY chat_id ORDER BY last DESC, chat_id DESC",
+                (CHANNEL, CHANNEL, CHANNEL),
+            )
+            .fetchall()
+        )
+        return [
+            {
+                "chat": r["chat_id"],
+                "title": _title(r["first"]),
+                "started": _time(r["started"]),
+                "last": _time(r["last"]),
+            }
+            for r in rows
+            if CHAT_ID.fullmatch(r["chat_id"])
+        ]
+
+    def new_chat(self) -> str:
+        """A chat id not used yet. It appears in the list once something is said in it."""
+        used = (
+            self.conn()
+            .execute(
+                "SELECT chat_id FROM events WHERE channel = ? UNION SELECT chat_id FROM outbox"
+                " WHERE channel = ?",
+                (CHANNEL, CHANNEL),
+            )
+            .fetchall()
+        )
+        numbers = [int(r[0][4:]) for r in used if re.fullmatch(r"web-[1-9][0-9]{0,8}", r[0])]
+        return f"web-{max(numbers, default=0) + 1}"
+
+    def state(self, chat: str = CHAT) -> dict:
+        """What the assistant is doing about this chat: idle, waiting or working, and the tool."""
+        conn = self.conn()
+        statuses = {
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT status FROM events WHERE channel = ? AND chat_id = ?"
+                " AND status IN ('pending', 'processing')",
+                (CHANNEL, chat),
+            )
+        }
+        tool = conn.execute(
+            "SELECT t.tool FROM tool_log t JOIN events e ON e.id = t.event_id"
+            " WHERE e.channel = ? AND e.chat_id = ? AND e.status = 'processing'"
+            " ORDER BY t.id DESC LIMIT 1",
+            (CHANNEL, chat),
+        ).fetchone()
+        state = "working" if "processing" in statuses else "waiting" if statuses else "idle"
+        return {"state": state, "tool": tool[0] if tool and state == "working" else None}
+
+    def chat(self, after: int = 0, chat: str = CHAT) -> list[dict]:
+        """One conversation: what was said and what came back, oldest first."""
         conn = self.conn()
         said = conn.execute(
             "SELECT id, text, created_at, status FROM events"
             " WHERE channel = ? AND chat_id = ? AND source = 'user'",
-            (CHANNEL, CHAT),
+            (CHANNEL, chat),
         ).fetchall()
         answered = conn.execute(
             "SELECT o.id, o.text, o.created_at, o.buttons, e.agent FROM outbox o"
             " LEFT JOIN events e ON e.id = o.event_id WHERE o.channel = ? AND o.chat_id = ?",
-            (CHANNEL, CHAT),
+            (CHANNEL, chat),
         ).fetchall()
         with conn:  # shown here, so delivered
             conn.execute(
-                "UPDATE outbox SET status = 'done' WHERE channel = ? AND status = 'pending'",
-                (CHANNEL,),
+                "UPDATE outbox SET status = 'done'"
+                " WHERE channel = ? AND chat_id = ? AND status = 'pending'",
+                (CHANNEL, chat),
             )
         rows = [
             {
@@ -120,13 +202,13 @@ class Dashboard:
             row["at"] = _time(row["at"])
         return [row for row in rows if row["seq"] > after]
 
-    def send(self, text: str) -> None:
+    def send(self, text: str, chat: str = CHAT) -> None:
         text = text.strip()
         if not text:
             raise Refused(HTTPStatus.BAD_REQUEST, "an empty message")
         if len(text) > 8000:
             raise Refused(HTTPStatus.BAD_REQUEST, "a message is at most 8,000 characters")
-        inbox.accept(self.conn(), Event(Source.USER, text, CHANNEL, CHAT))
+        inbox.accept(self.conn(), Event(Source.USER, text, CHANNEL, chat))
 
     # ---- approvals
 
@@ -397,12 +479,21 @@ def make_handler(dashboard: Dashboard, host: str, port: int):
                 return self._page(path.removeprefix("/pages/"))
             if method == "GET" and re.fullmatch(r"/digest-[0-9-]+\.html", path):
                 return self._page(path.lstrip("/"))  # the links the digest message carries
+            if path == "/api/chats":
+                if method == "GET":
+                    return d.chats()
+                if method == "POST":
+                    return {"chat": d.new_chat()}
             if path == "/api/chat":
                 if method == "GET":
-                    return d.chat(int(query.get("after", ["0"])[0] or 0))
+                    chat = _chat_id(query.get("chat", [""])[0])
+                    return d.chat(int(query.get("after", ["0"])[0] or 0), chat)
                 if method == "POST":
-                    d.send(str(self._body().get("text", "")))
+                    body = self._body()
+                    d.send(str(body.get("text", "")), _chat_id(body.get("chat")))
                     return {"ok": True}
+            if path == "/api/state" and method == "GET":
+                return d.state(_chat_id(query.get("chat", [""])[0]))
             if path == "/api/approvals" and method == "GET":
                 return d.approvals()
             if (match := re.fullmatch(r"/api/approvals/(\d+)", path)) and method == "POST":

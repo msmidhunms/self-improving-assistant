@@ -104,6 +104,67 @@ def test_a_message_goes_through_the_inbox_and_the_reply_comes_back(site):
     assert newer == []
 
 
+def _answer_all(site):
+    conn = db.connect(site.db_path)
+    while worker.run_once(conn, open_backend("echo"), Sessions(), None):
+        pass
+
+
+def test_a_new_chat_keeps_its_own_history_and_the_first_chat_still_works(site):
+    assert site("GET", "/api/chats")[1] == []
+    site("POST", "/api/chat", {"text": "an old question"})  # no chat named: the first one
+    _, new, _ = site("POST", "/api/chats")
+    assert new == {"chat": "web-1"}
+    assert site("POST", "/api/chats")[1] == {"chat": "web-1"}  # still unused, so offered again
+    site("POST", "/api/chat", {"text": "a fresh start " + "x" * 80, "chat": "web-1"})
+    _answer_all(site)
+    _, old, _ = site("GET", "/api/chat")
+    _, fresh, _ = site("GET", "/api/chat?chat=web-1")
+    assert [r["text"] for r in old if r["from"] == "you"] == ["an old question"]
+    assert [r["text"] for r in fresh if r["from"] == "you"][0].startswith("a fresh start")
+    assert len(fresh) == 2 and "a fresh start" in fresh[1]["text"]
+    _, chats, _ = site("GET", "/api/chats")
+    assert [c["chat"] for c in chats] == ["web-1", "dashboard"]
+    assert chats[1]["title"] == "an old question"
+    assert chats[0]["title"].startswith("a fresh start x") and len(chats[0]["title"]) == 60
+    assert site("POST", "/api/chats")[1] == {"chat": "web-2"}
+
+
+def test_reading_one_chat_leaves_the_others_unread(site):
+    conn = db.connect(site.db_path)
+    for chat in ("dashboard", "web-1"):
+        conn.execute(
+            "INSERT INTO outbox (channel, chat_id, text) VALUES ('web', ?, 'reminder')", (chat,)
+        )
+    conn.commit()
+    site("GET", "/api/chat?chat=web-1")
+    status = dict(conn.execute("SELECT chat_id, status FROM outbox").fetchall())
+    assert status == {"dashboard": "pending", "web-1": "done"}
+
+
+@pytest.mark.parametrize("chat", ["telegram", "web-0", "web-1/../x", "WEB-1", "web-" + "1" * 10])
+def test_an_unknown_chat_is_refused(site, chat):
+    assert site("GET", f"/api/chat?chat={chat}")[0] == 400
+    assert site("GET", f"/api/state?chat={chat}")[0] == 400
+    assert site("POST", "/api/chat", {"text": "hi", "chat": chat})[0] == 400
+    assert db.connect(site.db_path).execute("SELECT COUNT(*) FROM events").fetchone()[0] == 0
+
+
+def test_the_state_says_whether_the_assistant_is_on_it(site):
+    assert site("GET", "/api/state?chat=web-1")[1] == {"state": "idle", "tool": None}
+    site("POST", "/api/chat", {"text": "remind me", "chat": "web-1"})
+    assert site("GET", "/api/state?chat=web-1")[1] == {"state": "waiting", "tool": None}
+    assert site("GET", "/api/state")[1]["state"] == "idle"  # another chat
+    conn = db.connect(site.db_path)
+    event = db.claim_next(conn)
+    db.log_tool(conn, "assistant", event.id, "set_followup", {}, "ok")
+    assert site("GET", "/api/state?chat=web-1")[1] == {"state": "working", "tool": "set_followup"}
+    _answer_all(site)
+    conn.execute("UPDATE events SET status = 'done'")
+    conn.commit()
+    assert site("GET", "/api/state?chat=web-1")[1] == {"state": "idle", "tool": None}
+
+
 def test_a_key_typed_into_the_page_is_never_stored(site):
     key = "sk-ant-api03-" + "x" * 40
     site("POST", "/api/chat", {"text": f"my key is {key}"})
