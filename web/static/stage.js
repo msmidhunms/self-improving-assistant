@@ -410,12 +410,61 @@ export function createOrbit(container) {
   Object.assign(now, pose);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
+  // what Orbit does on its own while idle: stand and look around, walk somewhere on the
+  // platform, wave, spin, or now and then dance
+  let routine = { kind: "stand", until: 3 };
+  let walkRange = 1; // how far from the middle it may walk; smaller on narrow screens
+  const home = new THREE.Vector2(0, 0);
+  let facing = 0;
+  let stride = 0;
+  let walking = false;
+  function nextRoutine(t) {
+    const roll = Math.random();
+    if (roll < 0.42 && walkRange > 0.2) {
+      const angle = Math.random() * Math.PI * 2;
+      const distance = Math.random() < 0.25 ? 0 : walkRange * (0.4 + Math.random() * 0.6); // sometimes back to the middle
+      routine = { kind: "walk", to: new THREE.Vector2(Math.cos(angle) * distance, Math.sin(angle) * distance * 0.6) };
+    } else if (roll < 0.52) routine = { kind: "wave", until: t + 2 };
+    else if (roll < 0.6) routine = { kind: "spin", until: t + 1.4, from: t };
+    else if (roll < 0.66) routine = { kind: "dance", until: t + 3.2 };
+    else routine = { kind: "stand", until: t + 3 + Math.random() * 4 };
+  }
+
+  // a few "z"s that float up while it naps
+  const zTexture = (() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#fff";
+    g.font = "bold 48px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("z", 32, 34);
+    return new THREE.CanvasTexture(canvas);
+  })();
+  const zs = [0, 1, 2].map(() => {
+    const z = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTexture, transparent: true, depthWrite: false }));
+    z.visible = false;
+    orbit.add(z);
+    return z;
+  });
+
+  // the sweeping light while it searches
+  const scan = new THREE.Mesh(
+    new THREE.CircleGeometry(0.55, 40),
+    follow(new THREE.MeshBasicMaterial({ map: glowMap, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }), "glow"),
+  );
+  scan.rotation.x = -Math.PI / 2;
+  scan.position.y = 0.04;
+  scan.visible = false;
+  platform.add(scan);
+
   function blink(t) {
     const phase = t % 4.3;
     return phase < 0.12 ? Math.abs(phase - 0.06) / 0.06 : 1;
   }
 
-  function targetPose(t) {
+  function targetPose(t, playing) {
     const p = { ...pose };
     const since = t - moodSince;
     p.y = Math.sin(t * 1.8) * 0.05;
@@ -425,6 +474,13 @@ export function createOrbit(container) {
     p.eyeOpen = blink(t);
     p.armL = 0.45 + Math.sin(t * 1.8) * 0.05;
     p.armR = 0.45 + Math.sin(t * 1.8 + 1) * 0.05;
+    if (walking) {
+      p.y = Math.abs(Math.sin(stride)) * 0.07;
+      p.armL = 0.5 + Math.sin(stride) * 0.35;
+      p.armR = 0.5 - Math.sin(stride) * 0.35;
+      p.lookX = 0;
+      p.tilt = Math.sin(stride) * 0.04;
+    }
     if (mood === "listening") {
       p.lean = 0.14; p.lookX = 0; p.lookY = 0.02; p.eyeOpen = Math.min(1.15, blink(t) * 1.15);
     } else if (mood === "thinking") {
@@ -432,6 +488,9 @@ export function createOrbit(container) {
     } else if (mood === "working") {
       p.lean = 0.06 + Math.sin(t * 9) * 0.05; p.lookX = Math.sin(t * 2) * 0.15; p.lookY = -0.08;
       p.armR = 1.1 + Math.sin(t * 14) * 0.35; p.ringSpin = 1.6;
+    } else if (mood === "searching") {
+      p.turn = Math.sin(t * 1.6) * 0.55; p.lookX = Math.sin(t * 1.6) * 0.25; p.lookY = -0.12;
+      p.lean = 0.08; p.ringSpin = 1.2; p.eyeOpen = Math.min(1.1, blink(t) * 1.1);
     } else if (mood === "speaking") {
       p.y = Math.abs(Math.sin(t * 7)) * 0.07; p.mouth = 1 + Math.abs(Math.sin(t * 11)) * 1.6;
       p.lookX = 0; p.lookY = 0.03; p.armL = 0.6 + Math.sin(t * 3) * 0.15; p.armR = 0.6 - Math.sin(t * 3) * 0.15;
@@ -442,19 +501,56 @@ export function createOrbit(container) {
       p.eyeOpen = 0.3; p.lookX = 0; p.armL = p.armR = 2.4; p.ringSpin = 1.2;
     } else if (mood === "needs-you") {
       p.tilt = Math.sin(t * 2.2) * 0.1; p.armR = 2.6; p.lookX = 0; p.lookY = 0.05;
+    } else if (mood === "nap") {
+      p.y = -0.06 + Math.sin(t * 0.9) * 0.025; p.squash = 0.97 + Math.sin(t * 0.9) * 0.02;
+      p.lean = 0.12; p.tilt = 0.12; p.lookX = 0; p.lookY = -0.15; p.eyeOpen = 0.08;
+      p.armL = p.armR = 0.2; p.ringSpin = 0.05;
     }
-    if (action === "wave") {
-      p.armR = 2.6 + Math.sin(t * 12) * 0.35; p.lookX = 0; p.tilt = -0.06;
-    } else if (action === "dance") {
+    if (playing === "wave") {
+      p.armR = 2.6 + Math.sin(t * 12) * 0.35; p.lookX = 0; p.tilt = -0.06; p.eyeOpen = blink(t);
+    } else if (playing === "dance") {
       p.tilt = Math.sin(t * 8) * 0.22; p.y = Math.abs(Math.sin(t * 8)) * 0.22;
       p.turn = Math.sin(t * 4) * 0.6; p.armL = 1.6 + Math.sin(t * 8) * 0.8; p.armR = 1.6 - Math.sin(t * 8) * 0.8;
       p.eyeOpen = 0.3; p.ringSpin = 3;
+    } else if (playing === "spin") {
+      p.ringSpin = 6; p.armL = p.armR = 1.3; p.y = 0.1;
     }
     return p;
   }
 
+  // where it walks: somewhere of its own choosing while idle, back to the front to talk
+  function move(t, dt) {
+    const free = mood === "idle" && !action && !reduced.matches;
+    if (free && t > (routine.until ?? Infinity)) nextRoutine(t);
+    if (!free && routine.kind !== "stand") routine = { kind: "stand", until: t + 4 };
+    // while free it stands where it stopped; otherwise it comes back to the front (or naps in place)
+    const goal = free ? (routine.kind === "walk" ? routine.to : null) : mood === "nap" ? null : home;
+    const here = new THREE.Vector2(orbit.position.x, orbit.position.z);
+    let wantFacing = 0;
+    walking = false;
+    if (goal && here.distanceTo(goal) > 0.04) {
+      const way = goal.clone().sub(here);
+      wantFacing = Math.atan2(way.x, way.y);
+      // turn first, then walk
+      if (Math.abs(Math.atan2(Math.sin(wantFacing - facing), Math.cos(wantFacing - facing))) < 0.6) {
+        here.add(way.clampLength(0, dt * 0.9));
+        orbit.position.set(here.x, 0, here.y);
+        walking = true;
+        stride += dt * 9;
+      }
+    } else if (routine.kind === "walk") {
+      routine = { kind: "stand", until: t + 2 + Math.random() * 4 };
+    }
+    facing += Math.atan2(Math.sin(wantFacing - facing), Math.cos(wantFacing - facing)) * Math.min(1, dt * 5);
+    orbit.rotation.y = facing;
+    const spin = free && routine.kind === "spin" ? (t - routine.from) / 1.4 : 0;
+    if (spin) orbit.rotation.y = facing + Math.min(1, spin) * Math.PI * 2;
+    return action || (free && ["wave", "dance", "spin"].includes(routine.kind) ? routine.kind : null);
+  }
+
   function animate(t, dt) {
-    const want = reduced.matches ? { ...pose } : targetPose(t);
+    const playing = move(t, dt);
+    const want = reduced.matches ? { ...pose, eyeOpen: mood === "nap" ? 0.08 : 1 } : targetPose(t, playing);
     const k = Math.min(1, dt * 9);
     for (const name of Object.keys(pose)) now[name] += (want[name] - now[name]) * k;
     now.eyeOpen = want.eyeOpen; // blinks are quick
@@ -466,13 +562,27 @@ export function createOrbit(container) {
     smile.scale.set(1, now.mouth, 1);
     arms[0].rotation.z = -now.armL;
     arms[1].rotation.z = now.armR;
-    for (const foot of feet) foot.position.y = 0.15 + Math.max(0, now.y) * 0.4;
+    feet.forEach((foot, index) => {
+      const step = walking ? Math.sin(stride + index * Math.PI) : 0;
+      foot.position.y = 0.15 + Math.max(0, now.y) * 0.4 + Math.max(0, step) * 0.1;
+      foot.position.z = 0.08 + step * 0.14;
+    });
+    contact.position.set(orbit.position.x, contact.position.y, orbit.position.z);
     contact.material.opacity = 0.55 - Math.min(0.3, Math.max(0, now.y));
     for (const [index, pivot] of moons.entries()) pivot.rotation.z += dt * now.ringSpin * (index ? -0.8 : 1);
     ring.rotation.z += dt * now.ringSpin;
     dots.visible = mood === "thinking";
     dots.rotation.y = t * 2.2;
-    halo.material.opacity = 0.22 + (mood === "working" || mood === "thinking" ? Math.sin(t * 5) * 0.08 + 0.08 : 0);
+    halo.material.opacity = 0.22 + (["working", "thinking", "searching"].includes(mood) ? Math.sin(t * 5) * 0.08 + 0.08 : 0);
+    scan.visible = mood === "searching";
+    scan.position.set(Math.sin(t * 1.6) * 1.3 + orbit.position.x, scan.position.y, 1.0 + orbit.position.z);
+    zs.forEach((z, index) => {
+      const rise = (t * 0.35 + index / 3) % 1;
+      z.visible = mood === "nap" && !reduced.matches;
+      z.position.set(0.7 + rise * 0.5, BODY_Y + 0.9 + rise * 1.1, 0.2);
+      z.scale.setScalar(0.2 + rise * 0.25);
+      z.material.opacity = Math.sin(rise * Math.PI);
+    });
   }
 
   // ---- drawing: 30 frames a second while something happens, 15 when idle, none while hidden
@@ -481,8 +591,8 @@ export function createOrbit(container) {
   let drawn = 0;
   function frame(time) {
     raf = requestAnimationFrame(frame);
-    const busy = mood !== "idle" || action;
-    const fps = reduced.matches ? 4 : busy ? 30 : 15;
+    const busy = (mood !== "idle" && mood !== "nap") || action || walking || routine.kind !== "stand";
+    const fps = reduced.matches ? 4 : busy ? 30 : mood === "nap" ? 10 : 15;
     if (time - drawn < 1000 / fps - 3) return;
     drawn = time;
     const dt = Math.min(0.1, (time - (last || time)) / 1000);
@@ -514,6 +624,9 @@ export function createOrbit(container) {
     camera.position.set(0, 2.4, distance);
     camera.lookAt(0, 1.3, 0);
     camera.updateProjectionMatrix();
+    // walk only as far as keeps the ring on screen
+    const seen = 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+    walkRange = THREE.MathUtils.clamp((seen - 3.6) / 2, 0, 1.1);
   }
   new ResizeObserver(resize).observe(container);
 

@@ -1,7 +1,7 @@
 // The character drawn flat, with CSS: a stand-in until the 3D one, and kept afterwards for
 // computers without WebGL. The 3D character offers the same three methods.
 
-const MOODS = ["idle", "listening", "thinking", "working", "speaking", "done", "needs-you"];
+const MOODS = ["idle", "listening", "thinking", "working", "searching", "speaking", "done", "needs-you", "nap"];
 
 export function createFlatCharacter(container) {
   const bot = document.createElement("div");

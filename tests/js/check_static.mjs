@@ -1,6 +1,7 @@
 // Checks the page's pure logic: reply formatting and skin choice. Run by tests/test_dashboard.py.
 import assert from "node:assert/strict";
 import { blocks, inline, preview } from "../../web/static/format.js";
+import { moodFor, NAP_AFTER } from "../../web/static/mood.js";
 import { skinFor } from "../../web/static/skins.js";
 
 // inline: code, bold, italics and links; only http and https become links
@@ -52,4 +53,16 @@ assert.equal(skinFor("theme", at(12), true), "comet");
 assert.equal(skinFor("theme", at(23), false), "sunny");
 assert.equal(skinFor("duo", at(9)), "duo");
 assert.equal(skinFor("an old setting", at(9)), "sunny");
+// moods: what the assistant does wins over the page; a quiet page naps
+assert.equal(moodFor({}), "idle");
+assert.equal(moodFor({ state: "waiting", typing: true }), "thinking");
+assert.equal(moodFor({ state: "working", tool: "set_followup" }), "working");
+assert.equal(moodFor({ state: "working", tool: "search_notes" }), "searching");
+assert.equal(moodFor({ state: "working", tool: "read_shared_note" }), "searching");
+assert.equal(moodFor({ state: "working" }), "working");
+assert.equal(moodFor({ typing: true, approvals: 2 }), "listening");
+assert.equal(moodFor({ approvals: 1, quietFor: NAP_AFTER * 2 }), "needs-you");
+assert.equal(moodFor({ quietFor: NAP_AFTER + 1 }), "nap");
+assert.equal(moodFor({ quietFor: NAP_AFTER - 1 }), "idle");
+assert.equal(moodFor({ moment: "speaking", state: "working" }), "speaking");
 console.log("ok");

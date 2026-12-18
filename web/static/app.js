@@ -2,6 +2,7 @@
 // every chat and the other tabs. It asks the server every two seconds while it is visible.
 import { createFlatCharacter } from "./character.js";
 import { preview, render } from "./format.js";
+import { moodFor } from "./mood.js";
 import * as panels from "./panels.js";
 import { MODES, SKINS, skinFor } from "./skins.js";
 import { $, api, el, empty, toast } from "./util.js";
@@ -23,6 +24,12 @@ let tab = "chats";
 let moment = null; // a short mood, such as speaking, that wins until it ends
 let momentTimer;
 let bubbleMode = "none";
+let lastActive = Date.now();
+const LOCAL = { dance: 3.2, wave: 2, spin: 1.4 }; // /dance and friends play here, never sent
+
+function touch() {
+  lastActive = Date.now();
+}
 
 // ---- look
 
@@ -33,13 +40,8 @@ function applySkin() {
   character.setSkin(skin);
 }
 
-function currentMood() {
-  if (moment) return moment;
-  if (state === "working") return "working";
-  if (state === "waiting") return "thinking";
-  if (typing) return "listening";
-  return waitingApprovals ? "needs-you" : "idle";
-}
+const currentMood = () =>
+  moodFor({ moment, state, tool, typing, approvals: waitingApprovals, quietFor: Date.now() - lastActive });
 const refreshMood = () => character.setMood(currentMood());
 
 function play(mood, seconds, then) {
@@ -126,6 +128,7 @@ async function loadChat(initial = false) {
   if (initial || atBottom) log.scrollTop = log.scrollHeight;
   const reply = rows.findLast((row) => row.from !== "you");
   if (reply) showReply(reply, !initial);
+  if (reply && !initial) touch();
   return Boolean(reply);
 }
 
@@ -187,6 +190,13 @@ async function send(box) {
   box.value = "";
   grow(box);
   typing = false;
+  touch();
+  const local = text.match(/^\/(dance|wave|spin)$/i);
+  if (local) {
+    const name = local[1].toLowerCase();
+    character.act(name, LOCAL[name]);
+    return;
+  }
   try {
     await api("/api/chat", "POST", { text, chat });
     state = "waiting";
@@ -217,6 +227,7 @@ for (const [form, box] of [["composer", "text"], ["composer-2", "text-2"]]) {
     }
   });
   $(box).addEventListener("input", () => {
+    touch();
     grow($(box));
     typing = $(box).value.trim() !== "";
     refreshMood();
@@ -313,8 +324,13 @@ function drawSettings() {
 
 // ---- the character
 
-$("character").addEventListener("click", () => character.act("wave"));
-$("character").addEventListener("dblclick", () => character.act("dance", 3));
+$("character").addEventListener("click", () => {
+  touch();
+  refreshMood(); // wakes it from a nap first
+  character.act("wave", LOCAL.wave);
+});
+$("character").addEventListener("dblclick", () => character.act("dance", LOCAL.dance));
+document.addEventListener("pointerdown", touch);
 
 // ---- keep it current
 
@@ -332,6 +348,7 @@ async function tick() {
   $("badge").textContent = count;
   const was = state;
   state = now.state;
+  if (state !== "idle") touch();
   tool = now.tool;
   const replied = await loadChat();
   if (!replied && state !== "idle") showWork();

@@ -225,10 +225,19 @@ body[data-skin="comet"] .bot-sphere {
 .bot[data-mood="needs-you"] .bot-arm.bot-right { transform: rotate(-150deg); }
 @keyframes tilt { 50% { transform: rotate(6deg); } }
 
+.bot[data-mood="searching"] .bot-face { animation: scan 1.6s ease-in-out infinite alternate; }
+@keyframes scan { from { transform: translateX(-16%); } to { transform: translateX(16%); } }
+
+.bot[data-mood="nap"] { animation: breathe 4s ease-in-out infinite; }
+.bot[data-mood="nap"] .bot-eye { height: 6%; top: 30%; box-shadow: none; animation: none; }
+@keyframes breathe { 50% { transform: translateY(3px) scaleY(.97); } }
+
 /* actions */
 .bot[data-act="wave"] .bot-arm.bot-right { animation: wave .4s ease-in-out 4 alternate; }
 @keyframes wave { from { transform: rotate(-120deg); } to { transform: rotate(-170deg); } }
 .bot[data-act="dance"] { animation: dance .75s ease-in-out 4; }
+.bot[data-act="spin"] { animation: whirl 1.4s ease-in-out; }
+@keyframes whirl { to { transform: rotateY(360deg); } }
 .bot[data-act="dance"] .bot-arm { animation: wave .375s ease-in-out 8 alternate; }
 @keyframes dance {
   25% { transform: rotate(-10deg) translateX(-10px); }
