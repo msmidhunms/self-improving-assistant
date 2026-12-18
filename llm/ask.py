@@ -1,8 +1,22 @@
 from collections.abc import Callable
 
-from swapkit.core.llm import extract_json
+from swapkit.core.llm import ask_json as ask
 
 from llm.base import LLMBackend
+
+
+class _Counted:
+    """A backend as the `complete` method swapkit asks for, adding up the tokens it uses."""
+
+    def __init__(self, backend: LLMBackend):
+        self.backend = backend
+        self.input_tokens = self.output_tokens = 0
+
+    def complete(self, prompt: str, system: str | None = None) -> str:
+        reply = self.backend.run(prompt, system=system)
+        self.input_tokens += reply.input_tokens
+        self.output_tokens += reply.output_tokens
+        return reply.text
 
 
 def ask_json(
@@ -16,15 +30,6 @@ def ask_json(
 
     `check` returns the validated result or raises ValueError. Also returns the tokens used.
     """
-    tokens_in = tokens_out = 0
-    asked = prompt
-    for _ in range(attempts):
-        reply = backend.run(asked, system=system)
-        tokens_in += reply.input_tokens
-        tokens_out += reply.output_tokens
-        try:
-            return check(extract_json(reply.text)), tokens_in, tokens_out
-        except ValueError as error:
-            problem = str(error)
-            asked = f"{prompt}\nYour previous reply was rejected: {problem}. Reply with valid JSON."
-    raise ValueError(f"model reply invalid: {problem}")
+    model = _Counted(backend)
+    result = ask(model, prompt, check, system, attempts)
+    return result, model.input_tokens, model.output_tokens

@@ -771,8 +771,8 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "slack-sdk", specifier = ">=3.52.0" },
-    { name = "swapkit-chat", git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fchat&tag=v0.2.0" },
-    { name = "swapkit-memory", git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fmemory&tag=v0.2.0" },
+    { name = "swapkit-chat", git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fchat&tag=v0.3.0" },
+    { name = "swapkit-memory", git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fmemory&tag=v0.3.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -780,7 +780,7 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.6" },
-    { name = "swapkit-eval", git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Feval&tag=v0.2.0" },
+    { name = "swapkit-eval", git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Feval&tag=v0.3.0" },
 ]
 
 [[package]]
@@ -819,29 +819,29 @@ wheels = [
 
 [[package]]
 name = "swapkit-chat"
-version = "0.2.0"
-source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fchat&tag=v0.2.0#7da54df63b9c3ccc0c2745d2353f05da465ae9cd" }
+version = "0.3.0"
+source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fchat&tag=v0.3.0#a0f97941cd1abba7bee0578e23543a40da25bb4e" }
 dependencies = [
     { name = "swapkit-core" },
 ]
 
 [[package]]
 name = "swapkit-core"
-version = "0.2.0"
-source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fcore&tag=v0.2.0#7da54df63b9c3ccc0c2745d2353f05da465ae9cd" }
+version = "0.3.0"
+source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fcore&tag=v0.3.0#a0f97941cd1abba7bee0578e23543a40da25bb4e" }
 
 [[package]]
 name = "swapkit-eval"
-version = "0.2.0"
-source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Feval&tag=v0.2.0#7da54df63b9c3ccc0c2745d2353f05da465ae9cd" }
+version = "0.3.0"
+source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Feval&tag=v0.3.0#a0f97941cd1abba7bee0578e23543a40da25bb4e" }
 dependencies = [
     { name = "swapkit-core" },
 ]
 
 [[package]]
 name = "swapkit-memory"
-version = "0.2.0"
-source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fmemory&tag=v0.2.0#7da54df63b9c3ccc0c2745d2353f05da465ae9cd" }
+version = "0.3.0"
+source = { git = "https://github.com/msmidhunms/swapkit?subdirectory=packages%2Fmemory&tag=v0.3.0#a0f97941cd1abba7bee0578e23543a40da25bb4e" }
 dependencies = [
     { name = "swapkit-core" },
 ]

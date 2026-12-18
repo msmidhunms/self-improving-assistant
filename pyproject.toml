@@ -28,9 +28,9 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.uv.sources]
-swapkit-memory = { git = "https://github.com/msmidhunms/swapkit", tag = "v0.2.0", subdirectory = "packages/memory" }
-swapkit-eval = { git = "https://github.com/msmidhunms/swapkit", tag = "v0.2.0", subdirectory = "packages/eval" }
-swapkit-chat = { git = "https://github.com/msmidhunms/swapkit", tag = "v0.2.0", subdirectory = "packages/chat" }
+swapkit-memory = { git = "https://github.com/msmidhunms/swapkit", tag = "v0.3.0", subdirectory = "packages/memory" }
+swapkit-eval = { git = "https://github.com/msmidhunms/swapkit", tag = "v0.3.0", subdirectory = "packages/eval" }
+swapkit-chat = { git = "https://github.com/msmidhunms/swapkit", tag = "v0.3.0", subdirectory = "packages/chat" }
 
 [dependency-groups]
 dev = [
